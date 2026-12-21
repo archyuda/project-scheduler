@@ -1,0 +1,1918 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Project Scheduler</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
+<style>
+:root{--bg:#f4f5f8;--panel:#fff;--panel2:#eef0f4;--text:#1b2230;--muted:#6a7488;--border:#dde1e8;--accent:#2563eb;--accent-text:#fff;--danger:#d92d2d;--ok:#15803d;--warn:#b45309;--row-sel:#e3edff;--row-hover:#f4f7ff;--weekend:rgba(0,0,0,.045);--gridline:rgba(0,0,0,.07);--shadow:0 10px 36px rgba(0,0,0,.2);--rh:34px}
+[data-theme=dark]{--bg:#0e1218;--panel:#161b24;--panel2:#1d2430;--text:#e5e8ee;--muted:#8b95a9;--border:#2a3242;--accent:#5b9bff;--accent-text:#0a1220;--danger:#f87171;--ok:#4ade80;--warn:#fbbf24;--row-sel:#1d2b45;--row-hover:#1a2232;--weekend:rgba(255,255,255,.04);--gridline:rgba(255,255,255,.07);--shadow:0 10px 36px rgba(0,0,0,.6)}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;display:flex;flex-direction:column;background:var(--bg);color:var(--text);font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+.hidden{display:none!important}
+.muted{color:var(--muted)}
+.btn{border:1px solid var(--border);background:var(--panel);padding:5px 10px;border-radius:6px;cursor:pointer;white-space:nowrap;line-height:1.3}
+.btn:hover{background:var(--panel2)}
+.btn.primary{background:var(--accent);color:var(--accent-text);border-color:var(--accent)}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.danger{color:var(--danger)}
+.btn.sm{padding:3px 7px;font-size:12px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:6px;overflow:hidden;flex:0 0 auto}
+.seg button{border:0;background:var(--panel);padding:5px 9px;cursor:pointer;border-right:1px solid var(--border)}
+.seg button:last-child{border-right:0}
+.seg button.on{background:var(--accent);color:var(--accent-text)}
+.seg button:disabled{opacity:.5;cursor:not-allowed}
+.topbar{display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--panel);border-bottom:1px solid var(--border);flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:8px;min-width:0}
+.logo{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:7px;background:var(--accent);color:var(--accent-text);font-weight:700}
+.scen-name{border:1px solid transparent;background:transparent;font-size:15px;font-weight:600;padding:3px 6px;border-radius:6px;min-width:120px;width:min(340px,50vw)}
+.scen-name:hover{border-color:var(--border)}
+.scen-name:focus{border-color:var(--accent);outline:none;background:var(--panel)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--warn);display:inline-block}
+.spacer{flex:1}
+.grp{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.toolbar{display:flex;gap:8px;padding:6px 10px;background:var(--panel2);border-bottom:1px solid var(--border);align-items:center;overflow-x:auto;scrollbar-width:thin}
+.toolbar .sep{width:1px;align-self:stretch;background:var(--border);margin:0 2px;flex:0 0 auto}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:3px 8px;border:1px solid var(--border);border-radius:999px;background:var(--panel);font-size:12px}
+.chip.ed{border-color:var(--ok);color:var(--ok)}
+.banner{padding:7px 12px;background:#fff7e0;color:#7a5200;border-bottom:1px solid #f0d58a;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+[data-theme=dark] .banner{background:#3a2e10;color:#f4d98a;border-color:#5c4a1b}
+.main{flex:1;display:flex;min-height:0;position:relative}
+.gridpane{width:var(--gridW,660px);min-width:150px;flex:0 0 auto;overflow:auto;background:var(--panel);scrollbar-width:none}
+.gridpane::-webkit-scrollbar{display:none}
+.splitter{width:7px;flex:0 0 7px;cursor:col-resize;background:var(--panel2);border-left:1px solid var(--border);border-right:1px solid var(--border);touch-action:none}
+.splitter:hover,.splitter.act{background:var(--accent)}
+.ganttpane{flex:1;min-width:0;overflow:auto;position:relative;background:var(--panel)}
+.g-head{position:sticky;top:0;z-index:6;height:48px;display:flex;background:var(--panel2);border-bottom:1px solid var(--border);font-weight:600;font-size:12px;color:var(--muted)}
+.g-head .c{display:flex;align-items:flex-end;padding:0 6px 6px}
+.g-row{display:flex;height:var(--rh);border-bottom:1px solid var(--border);align-items:center;position:relative}
+.g-row:hover{background:var(--row-hover)}
+.g-row.sel{background:var(--row-sel)}
+.g-row.dragging{opacity:.4}
+.g-row.drop-before::before,.g-row.drop-after::after{content:"";position:absolute;left:0;right:0;height:3px;background:var(--accent);z-index:3}
+.g-row.drop-before::before{top:-1px}.g-row.drop-after::after{bottom:-1px}
+.g-row.drop-inside{outline:2px solid var(--accent);outline-offset:-2px;background:var(--row-sel)}
+.c{flex:0 0 auto;height:100%;display:flex;align-items:center;padding:0 3px;overflow:hidden;min-width:0}
+.c-h{cursor:grab;color:var(--muted);justify-content:center;user-select:none}
+.c-wbs{color:var(--muted);padding-left:6px;font-variant-numeric:tabular-nums}
+.c-bud{justify-content:flex-end;font-variant-numeric:tabular-nums;padding-right:8px}
+.nm{display:flex;align-items:center;width:100%;min-width:0}
+.chev{flex:0 0 16px;width:16px;text-align:center;cursor:pointer;color:var(--muted);user-select:none}
+.in{width:100%;height:26px;border:1px solid transparent;background:transparent;padding:2px 5px;border-radius:4px;min-width:0}
+.in:hover:not(:disabled){border-color:var(--border)}
+.in:focus{border-color:var(--accent);outline:none;background:var(--panel)}
+.in:disabled{opacity:1;cursor:default}
+select.in{padding:2px 0}
+.in.b{font-weight:700}
+.ib{border:0;background:transparent;cursor:pointer;padding:2px 6px;border-radius:4px;font-size:15px;line-height:1}
+.ib:hover{background:var(--panel2)}
+.linkbtn{border:0;background:transparent;cursor:pointer;padding:2px 4px;border-radius:4px;color:inherit;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.linkbtn:hover{background:var(--panel2);text-decoration:underline}
+.sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:2px;vertical-align:middle;flex:0 0 auto}
+.lk{font-size:11px;margin-left:2px}
+.empty{padding:40px 20px;text-align:center;color:var(--muted)}
+/* gantt */
+.gt{position:relative}
+.gt-head{position:sticky;top:0;z-index:7;height:48px;background:var(--panel2);border-bottom:1px solid var(--border)}
+.gt-tier{position:absolute;left:0;right:0;height:24px}
+.gt-cell{position:absolute;top:0;height:24px;border-right:1px solid var(--border);border-bottom:1px solid var(--border);font-size:11px;display:flex;align-items:center;justify-content:flex-start;padding-left:5px;overflow:hidden;white-space:nowrap;color:var(--muted)}
+.gt-cell.c2{justify-content:center;padding-left:0}
+.gt-cell.we{background:var(--weekend)}
+.gt-body{position:relative}
+.gt-rowbg{position:absolute;left:0;right:0;height:var(--rh);border-bottom:1px solid var(--border)}
+.gt-rowbg.sel{background:var(--row-sel)}
+.gt-vl{position:absolute;top:0;bottom:0;width:1px;background:var(--gridline)}
+.gt-we{position:absolute;top:0;bottom:0;background:var(--weekend)}
+.gt-today{position:absolute;top:0;bottom:0;width:2px;background:var(--danger);opacity:.75;z-index:3}
+.bar{position:absolute;height:18px;border-radius:3px;overflow:hidden;z-index:2;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(0,0,0,.18)}
+.bar i{position:absolute;top:0;bottom:0}
+.bar.sum{height:10px;border-radius:0;box-shadow:none;clip-path:polygon(0 0,100% 0,100% 100%,calc(100% - 5px) 55%,5px 55%,0 100%)}
+.bar.ms{width:14px;height:14px;border-radius:2px;transform:rotate(45deg);overflow:visible}
+.bar-label{position:absolute;z-index:2;font-size:11.5px;white-space:nowrap;pointer-events:none;line-height:16px}
+svg.deps{position:absolute;left:0;top:0;pointer-events:none;z-index:4;overflow:visible;color:var(--muted)}
+/* statusbar */
+.statusbar{display:flex;gap:16px;flex-wrap:wrap;padding:4px 12px;background:var(--panel);border-top:1px solid var(--border);color:var(--muted);font-size:12px}
+/* modal */
+.modal-back{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;padding:4vh 10px;z-index:50;overflow:auto}
+.modal{background:var(--panel);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow);width:min(740px,100%);max-height:92vh;display:flex;flex-direction:column}
+.modal.wide{width:min(1180px,100%)}
+.modal.narrow{width:min(480px,100%)}
+.modal h3{margin:0;padding:11px 16px;border-bottom:1px solid var(--border);font-size:15px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.mb{padding:14px 16px;overflow:auto}
+.mf{padding:10px 16px;border-top:1px solid var(--border);display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+label.f{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}
+label.f input,label.f select,label.f textarea,.fi{padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--panel);color:var(--text);min-width:0}
+label.f input:disabled,label.f select:disabled{opacity:.6}
+.sec{margin:16px 0 6px;font-weight:700;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);display:flex;align-items:center;gap:8px}
+.sec::after{content:"";flex:1;height:1px;background:var(--border)}
+.rowline{display:flex;gap:8px;align-items:center;margin:5px 0;flex-wrap:wrap}
+.rowline .grow{flex:1;min-width:140px}
+.note{font-size:12px;color:var(--muted);margin:4px 0}
+.note.bad{color:var(--danger)}
+.res{border:1px solid var(--border);border-radius:6px;max-height:190px;overflow:auto;margin-top:4px}
+.res button{display:block;width:100%;text-align:left;border:0;background:transparent;padding:6px 9px;cursor:pointer;border-bottom:1px solid var(--border)}
+.res button:hover{background:var(--panel2)}
+.tags{display:flex;gap:6px;flex-wrap:wrap}
+.tbl{border-collapse:collapse;font-size:12.5px;width:100%}
+.tbl th,.tbl td{border:1px solid var(--border);padding:4px 8px;text-align:right;white-space:nowrap}
+.tbl th{background:var(--panel2);position:sticky;top:0}
+.tbl td:first-child,.tbl th:first-child{text-align:left;position:sticky;left:0;background:var(--panel);z-index:1}
+.tbl th:first-child{background:var(--panel2);z-index:2}
+.tbl tr.tot td{font-weight:700;background:var(--panel2)}
+.tbl tr.tot td:first-child{background:var(--panel2)}
+.tscroll{overflow:auto;max-height:340px;border-radius:6px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:8px 0}
+.card{border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel2)}
+.card b{display:block;font-size:17px;margin-top:2px}
+.chart{display:flex;gap:6px;align-items:flex-end;height:190px;padding:8px 4px 0;overflow-x:auto;border-bottom:1px solid var(--border)}
+.chart .col{display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch;min-width:34px;height:100%}
+.chart .col div{min-height:0}
+.chart .lbl{font-size:10.5px;color:var(--muted);text-align:center;margin-top:3px;white-space:nowrap}
+.legend{display:flex;gap:12px;flex-wrap:wrap;margin:8px 0;font-size:12px}
+.ctx{position:fixed;z-index:80;background:var(--panel);border:1px solid var(--border);border-radius:8px;box-shadow:var(--shadow);padding:4px;min-width:200px}
+.ctx button{display:block;width:100%;text-align:left;border:0;background:transparent;padding:6px 10px;border-radius:5px;cursor:pointer}
+.ctx button:hover:not(:disabled){background:var(--panel2)}
+.ctx button:disabled{opacity:.4;cursor:not-allowed}
+.ctx button.danger{color:var(--danger)}
+.ctx .sep{height:1px;background:var(--border);margin:4px 0}
+#toastRoot{position:fixed;bottom:34px;left:50%;transform:translateX(-50%);z-index:100;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
+.toast{background:#222a38;color:#fff;padding:8px 14px;border-radius:8px;box-shadow:var(--shadow);max-width:90vw;font-size:13px}
+.toast.warn{background:#8a5a00}.toast.err{background:#a82323}.toast.ok{background:#177a3c}
+.catrow{display:flex;gap:8px;align-items:center;margin:5px 0}
+.catrow input[type=color]{width:38px;height:30px;padding:0;border:1px solid var(--border);border-radius:6px;background:var(--panel)}
+.catrow input[type=text]{flex:1}
+@media (max-width:700px){.scen-name{width:60vw}.modal-back{padding:0}.modal{max-height:100vh;border-radius:0}}
+@media print{body{overflow:visible}.topbar,.toolbar,.statusbar{display:none}}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="logo">P</span><input id="scenName" class="scen-name" spellcheck="false" title="Nama skenario"><span id="dirtyDot" class="dot hidden" title="Ada perubahan yang belum disimpan ke cloud"></span></div>
+  <div class="spacer"></div>
+  <div class="grp">
+    <button class="btn" data-cmd="new">Baru</button>
+    <button class="btn" data-cmd="import">Import JSON</button>
+    <button class="btn" data-cmd="export">Export ▾</button>
+    <button class="btn" data-cmd="cloud-open">Buka dari Cloud</button>
+    <button class="btn primary" data-cmd="cloud-save">Simpan ke Cloud</button>
+    <button class="btn" data-cmd="cloud-share" title="Salin link untuk dilihat orang lain">Bagikan</button>
+    <span id="authBox"></span>
+    <button class="btn" data-cmd="theme" id="themeBtn" title="Ganti tema terang/gelap">Tema</button>
+  </div>
+</header>
+<div class="toolbar" id="toolbar">
+  <button class="btn primary" data-cmd="add-root" data-edit>+ Aktivitas</button>
+  <button class="btn" data-cmd="add-child" data-edit title="Tambah sub-aktivitas pada baris terpilih">+ Sub</button>
+  <button class="btn" data-cmd="expand">Buka semua</button>
+  <button class="btn" data-cmd="collapse">Tutup semua</button>
+  <button class="btn" data-cmd="undo" data-edit id="undoBtn" title="Ctrl+Z">↶</button>
+  <button class="btn" data-cmd="redo" data-edit id="redoBtn" title="Ctrl+Y">↷</button>
+  <span class="sep"></span>
+  <button class="btn" data-cmd="cats" data-edit>Kategori &amp; Warna</button>
+  <button class="btn" data-cmd="recap">Rekap Anggaran</button>
+  <span class="seg" id="curSeg"><button data-cmd="cur" data-v="IDR" data-edit>IDR</button><button data-cmd="cur" data-v="USD" data-edit>USD</button></span>
+  <button class="btn" data-cmd="rate" data-edit id="rateBtn">Kurs</button>
+  <button class="btn" data-cmd="settings" data-edit>Kalender</button>
+  <button class="btn" data-cmd="cols">Kolom</button>
+  <span class="sep"></span>
+  <span class="seg" id="tfSeg"><button data-cmd="tf" data-v="Q">Quarterly</button><button data-cmd="tf" data-v="M">Monthly</button><button data-cmd="tf" data-v="W">Weekly</button><button data-cmd="tf" data-v="D">Daily</button></span>
+  <button class="btn" data-cmd="zoom-out" title="Perkecil">−</button>
+  <button class="btn" data-cmd="zoom-in" title="Perbesar">+</button>
+  <button class="btn" data-cmd="today">Hari ini</button>
+</div>
+<div id="banner" class="banner hidden"></div>
+<main class="main" id="main">
+  <section class="gridpane" id="gridPane"><div id="gridInner"></div></section>
+  <div class="splitter" id="splitter" title="Geser untuk mengubah lebar tabel"></div>
+  <section class="ganttpane" id="ganttPane"><div id="ganttInner"></div></section>
+</main>
+<footer class="statusbar" id="statusbar"></footer>
+<input type="file" id="fileIn" accept=".json,application/json" class="hidden">
+<div id="modalRoot"></div><div id="menuRoot"></div><div id="toastRoot"></div>
+<script>
+'use strict';
+/* =====================================================================
+   LOGIKA INTI (tanpa DOM): tanggal, kalender, jadwal, dependensi, anggaran
+   ===================================================================== */
+const DAY = 86400000;
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+const MONL = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+const uid = () => Math.random().toString(36).slice(2, 7) + Date.now().toString(36).slice(-4);
+
+/* ---- tanggal: semua tanggal disimpan 'YYYY-MM-DD', dihitung sebagai "day number" (hari sejak 1970, UTC) ---- */
+const toDN = iso => {
+  if (typeof iso !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(iso)) return NaN;
+  return Math.round(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / DAY);
+};
+const fromDN = dn => new Date(dn * DAY).toISOString().slice(0, 10);
+const dnDate = dn => new Date(dn * DAY);
+const dowOf = dn => (((dn + 4) % 7) + 7) % 7; // 0=Min
+const todayDN = () => { const d = new Date(); return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY); };
+const fmtD = dn => { const d = dnDate(dn); return d.getUTCDate() + ' ' + MON[d.getUTCMonth()] + ' ' + d.getUTCFullYear(); };
+const monthStart = (y, m) => Math.round(Date.UTC(y, m, 1) / DAY);
+
+/* ---- kalender kerja ---- */
+const CAL = { wk: new Set([1, 2, 3, 4, 5]), hol: new Set() };
+function setCalendar(s) {
+  const wk = (s.workWeek && s.workWeek.length) ? s.workWeek : [1, 2, 3, 4, 5];
+  CAL.wk = new Set(wk);
+  CAL.hol = new Set((s.holidays || []).map(toDN).filter(x => !isNaN(x)));
+}
+const isWork = dn => CAL.wk.has(dowOf(dn)) && !CAL.hol.has(dn);
+function nextWork(dn) { let n = 0; while (!isWork(dn) && n++ < 4000) dn++; return dn; }
+function prevWork(dn) { let n = 0; while (!isWork(dn) && n++ < 4000) dn--; return dn; }
+function addWork(dn, n) {
+  while (n > 0) { dn = nextWork(dn + 1); n--; }
+  while (n < 0) { dn = prevWork(dn - 1); n++; }
+  return dn;
+}
+const addUnits = (dn, n, ct) => ct === 'cal' ? dn + n : (n === 0 ? nextWork(dn) : addWork(dn, n));
+function calcEnd(start, d, ct) {
+  if (d <= 0) return start;
+  return ct === 'cal' ? start + d - 1 : addWork(nextWork(start), d - 1);
+}
+function countDays(s, e, ct) {
+  if (e < s) return 0;
+  if (ct === 'cal') return e - s + 1;
+  let c = 0; for (let x = s; x <= e; x++) if (isWork(x)) c++;
+  return c;
+}
+function daysOf(s, e, ct) {
+  const out = [];
+  for (let x = s; x <= e; x++) if (ct === 'cal' || isWork(x)) out.push(x);
+  if (!out.length) out.push(s);
+  return out;
+}
+
+/* ---- default data ---- */
+function defaultCategories() {
+  return [
+    { id: 'plan', name: 'Perencanaan', color: '#3b82f6' },
+    { id: 'design', name: 'Desain', color: '#8b5cf6' },
+    { id: 'proc', name: 'Pengadaan', color: '#f59e0b' },
+    { id: 'build', name: 'Konstruksi', color: '#10b981' },
+    { id: 'sup', name: 'Supervisi', color: '#06b6d4' },
+    { id: 'rep', name: 'Pelaporan', color: '#ec4899' },
+    { id: 'oth', name: 'Lainnya', color: '#94a3b8' }
+  ];
+}
+function emptyState(name) {
+  return { v: 1, meta: { name: name || 'Skenario baru' }, settings: { currency: 'IDR', rate: 16000, holidays: [], workWeek: [1, 2, 3, 4, 5] }, categories: defaultCategories(), tree: [] };
+}
+function mkNode(o) {
+  return Object.assign({
+    id: uid(), name: 'Aktivitas baru', pic: '', cat: null, phases: null, calType: 'work', dur: 5,
+    start: fromDN(todayDN()), lock: false, deps: [],
+    budget: { amount: 0, cur: 'IDR', mode: 'pro', custom: {} }, notes: '', collapsed: false, children: []
+  }, o || {});
+}
+function sampleState() {
+  const st = emptyState('Contoh: Pembangunan Saluran Irigasi');
+  const B = (amount, cur, mode, custom) => ({ amount, cur: cur || 'IDR', mode: mode || 'pro', custom: custom || {} });
+  const dep = (n, type, lag) => ({ id: n.id, type: type || 'FS', lag: lag || 0 });
+  const a11 = mkNode({ name: 'Mobilisasi & Kick-off', pic: 'PMU', cat: 'plan', dur: 10, start: '2027-01-04', budget: B(150e6) });
+  const a12 = mkNode({ name: 'Survei & Investigasi', pic: 'Tim Survei', cat: 'plan', dur: 20, deps: [dep(a11)], budget: B(600e6) });
+  const a1 = mkNode({ name: 'Persiapan', cat: 'plan', children: [a11, a12], start: '2027-01-04' });
+  const a21 = mkNode({ name: 'Desain Detail', pic: 'Konsultan', cat: 'design', dur: 40, deps: [dep(a12, 'FS', -5)], budget: B(900e6) });
+  const a22 = mkNode({ name: 'Review & Persetujuan Desain', pic: 'Direktorat', cat: 'design', dur: 10, deps: [dep(a21)], budget: B(50e6) });
+  const a2 = mkNode({ name: 'Desain', cat: 'design', children: [a21, a22], start: '2027-01-04' });
+  const a31 = mkNode({ name: 'Pengadaan Kontraktor', pic: 'ULP', cat: 'proc', dur: 45, calType: 'cal', deps: [dep(a22, 'SS', 0)], budget: B(80e6) });
+  const a32 = mkNode({
+    name: 'Pekerjaan Saluran Primer', pic: 'Kontraktor', cat: 'build', dur: 120, deps: [dep(a31)],
+    phases: [{ cat: 'build', days: 90 }, { cat: 'sup', days: 30 }],
+    budget: B(25e9, 'IDR', 'cat', { 0: 85, 1: 15 })
+  });
+  const a33 = mkNode({ name: 'Pekerjaan Bangunan Bagi', pic: 'Kontraktor', cat: 'build', dur: 60, deps: [dep(a32, 'SS', 40)], budget: B(1.2e6, 'USD') });
+  const a34 = mkNode({ name: 'Serah Terima Pekerjaan', pic: 'PPK', cat: 'rep', dur: 0, deps: [dep(a32), dep(a33)] });
+  const a3 = mkNode({ name: 'Konstruksi', cat: 'build', children: [a31, a32, a33, a34], start: '2027-01-04' });
+  st.tree = [a1, a2, a3];
+  return st;
+}
+
+/* ---- pohon aktivitas ---- */
+function walk(list, fn, parent, level) {
+  parent = parent || null; level = level || 0;
+  for (let i = 0; i < list.length; i++) {
+    const n = list[i];
+    fn(n, parent, level, i, list);
+    if (n.children && n.children.length) walk(n.children, fn, n, level + 1);
+  }
+}
+function locate(tree, id) {
+  let res = null;
+  (function f(list, parent) {
+    for (let i = 0; i < list.length && !res; i++) {
+      if (list[i].id === id) { res = { node: list[i], parent, list, index: i }; return; }
+      f(list[i].children || [], list[i]);
+    }
+  })(tree, null);
+  return res;
+}
+function subtreeIds(n) { const s = new Set(); walk([n], x => s.add(x.id)); return s; }
+function cloneNode(n, map) {
+  const id = uid(); map.set(n.id, id);
+  const c = JSON.parse(JSON.stringify(Object.assign({}, n, { children: [] })));
+  c.id = id;
+  c.children = (n.children || []).map(ch => cloneNode(ch, map));
+  return c;
+}
+function remapDeps(c, map) { walk([c], x => { x.deps = (x.deps || []).map(d => map.has(d.id) ? Object.assign({}, d, { id: map.get(d.id) }) : d); }); }
+function reaches(byId, from, target) {
+  const seen = new Set(), stack = [from];
+  while (stack.length) {
+    const id = stack.pop();
+    if (id === target) return true;
+    if (seen.has(id)) continue; seen.add(id);
+    const n = byId.get(id); if (!n) continue;
+    (n.deps || []).forEach(d => stack.push(d.id));
+    (n.children || []).forEach(c => stack.push(c.id));
+  }
+  return false;
+}
+function idMap(st) { const m = new Map(); walk(st.tree, n => m.set(n.id, n)); return m; }
+/* merapikan data: hapus dependensi rusak/siklik, induk tidak punya dependensi, kategori yatim */
+function sanitize(st) {
+  const byId = idMap(st), notes = [], cats = new Set(st.categories.map(c => c.id));
+  walk(st.tree, n => {
+    if (n.cat && !cats.has(n.cat)) n.cat = null;
+    if (n.phases) n.phases.forEach(p => { if (p.cat && !cats.has(p.cat)) p.cat = null; });
+    if (n.children.length) {
+      if (n.deps.length) { n.deps = []; notes.push('Dependensi pada aktivitas induk "' + n.name + '" dihapus (induk mengikuti anak)'); }
+      n.phases = null;
+    }
+    const seen = new Set();
+    n.deps = n.deps.filter(d => byId.has(d.id) && d.id !== n.id && !seen.has(d.id) && seen.add(d.id));
+  });
+  walk(st.tree, n => {
+    n.deps = n.deps.filter(d => {
+      if (reaches(byId, d.id, n.id)) { notes.push('Dependensi siklik dihapus pada "' + n.name + '"'); return false; }
+      return true;
+    });
+  });
+  return notes;
+}
+function normalizeState(raw) {
+  if (!raw || typeof raw !== 'object') throw new Error('Format file tidak valid');
+  if (raw.state && !raw.tree) raw = raw.state;
+  if (!Array.isArray(raw.tree)) throw new Error('Data aktivitas (tree) tidak ditemukan');
+  const rs = raw.settings || {};
+  const st = {
+    v: 1, meta: { name: (raw.meta && raw.meta.name) || 'Skenario' },
+    settings: {
+      currency: rs.currency === 'USD' ? 'USD' : 'IDR', rate: +rs.rate > 0 ? +rs.rate : 16000,
+      holidays: Array.isArray(rs.holidays) ? rs.holidays.filter(x => !isNaN(toDN(x))) : [],
+      workWeek: Array.isArray(rs.workWeek) && rs.workWeek.length ? rs.workWeek.map(Number) : [1, 2, 3, 4, 5]
+    },
+    categories: Array.isArray(raw.categories) && raw.categories.length ? raw.categories.map(c => ({
+      id: String(c.id || uid()), name: String(c.name || 'Kategori'), color: /^#[0-9a-f]{6}$/i.test(c.color) ? c.color : '#94a3b8'
+    })) : defaultCategories(),
+    tree: []
+  };
+  const seen = new Set();
+  const fix = n => {
+    let id = String(n.id || uid()); while (seen.has(id)) id = uid(); seen.add(id);
+    const b = n.budget || {};
+    return {
+      id, name: String(n.name == null ? 'Aktivitas' : n.name), pic: String(n.pic || ''), cat: n.cat || null,
+      phases: Array.isArray(n.phases) && n.phases.length >= 2 ? n.phases.map(p => ({ cat: p.cat || null, days: +p.days || 0 })) : null,
+      calType: n.calType === 'cal' ? 'cal' : 'work', dur: Math.max(0, Math.round(+n.dur || 0)),
+      start: isNaN(toDN(n.start)) ? fromDN(todayDN()) : String(n.start).slice(0, 10), lock: !!n.lock,
+      deps: Array.isArray(n.deps) ? n.deps.map(d => ({ id: String(d.id), type: ['FS', 'SS', 'FF', 'SF'].includes(d.type) ? d.type : 'FS', lag: Math.round(+d.lag || 0) })) : [],
+      budget: { amount: Math.max(0, +b.amount || 0), cur: b.cur === 'USD' ? 'USD' : 'IDR', mode: ['pro', 'year', 'month', 'cat'].includes(b.mode) ? b.mode : 'pro', custom: b.custom && typeof b.custom === 'object' ? b.custom : {} },
+      notes: String(n.notes || ''), collapsed: !!n.collapsed,
+      children: Array.isArray(n.children) ? n.children.map(fix) : []
+    };
+  };
+  st.tree = raw.tree.map(fix);
+  sanitize(st);
+  return st;
+}
+
+/* ---- mata uang ---- */
+function conv(amount, from, to, rate) { if (from === to) return amount; return from === 'USD' ? amount * rate : amount / rate; }
+function budgetOf(n, st) { const b = n.budget || {}; return conv(+b.amount || 0, b.cur || 'IDR', st.settings.currency, +st.settings.rate || 1); }
+const UNITS = { full: { d: 1, s: '' }, k: { d: 1e3, s: ' rb' }, m: { d: 1e6, s: ' jt' }, b: { d: 1e9, s: ' M' } };
+function fmtNum(v, cur, unit) {
+  unit = unit || 'full'; const u = UNITS[unit] || UNITS.full;
+  const full = unit === 'full';
+  return new Intl.NumberFormat(cur === 'USD' ? 'en-US' : 'id-ID', { minimumFractionDigits: 0, maximumFractionDigits: full ? (cur === 'USD' ? 2 : 0) : 2 }).format(v / u.d);
+}
+const curSym = cur => cur === 'USD' ? 'US$' : 'Rp';
+const fmtMoney = (v, cur, unit) => curSym(cur) + ' ' + fmtNum(v, cur, unit) + ((UNITS[unit || 'full'] || UNITS.full).s);
+
+/* ---- penjadwalan ---- */
+function computeSchedule(st) {
+  setCalendar(st.settings);
+  const S = {}, byId = {}, meta = {}, vis = new Set();
+  (function idx(list, prefix, level, top) {
+    list.forEach((n, i) => {
+      const code = prefix ? prefix + '.' + (i + 1) : String(i + 1);
+      byId[n.id] = n; meta[n.id] = { wbs: code, level, top: top || n.id };
+      idx(n.children || [], code, level + 1, top || n.id);
+    });
+  })(st.tree, '', 0, null);
+
+  function calc(n) {
+    if (S[n.id]) return S[n.id];
+    if (vis.has(n.id)) return null;
+    vis.add(n.id);
+    const ct = n.calType === 'cal' ? 'cal' : 'work';
+    let r;
+    const kids = n.children || [];
+    if (kids.length) {
+      let mn = Infinity, mx = -Infinity, sum = 0;
+      kids.forEach(c => { const cr = calc(c); if (cr) { mn = Math.min(mn, cr.start); mx = Math.max(mx, cr.end); sum += cr.total; } });
+      if (!isFinite(mn)) { mn = toDN(n.start) || todayDN(); mx = mn; }
+      const own = budgetOf(n, st);
+      r = { start: mn, end: mx, dur: countDays(mn, mx, ct), parent: true, driven: false, own, total: own + sum };
+    } else {
+      const d = Math.max(0, Math.round(+n.dur || 0));
+      let base = toDN(n.start); if (isNaN(base)) base = todayDN();
+      let start = null, driven = false;
+      const deps = (n.deps || []).filter(x => byId[x.id]);
+      if (deps.length && !n.lock) {
+        let best = -Infinity;
+        deps.forEach(dp => {
+          const pr = calc(byId[dp.id]); if (!pr) return;
+          const lag = Math.round(+dp.lag || 0); let s;
+          if (dp.type === 'SS') s = addUnits(pr.start, lag, ct);
+          else if (dp.type === 'FF' || dp.type === 'SF') {
+            let e = addUnits(dp.type === 'FF' ? pr.end : pr.start, lag, ct);
+            if (ct === 'work') e = prevWork(e);
+            s = d > 0 ? addUnits(e, -(d - 1), ct) : e;
+          } else s = addUnits(pr.end, 1 + lag, ct);
+          if (s > best) best = s;
+        });
+        if (best > -Infinity) { start = best; driven = true; }
+      }
+      if (start === null) start = base;
+      if (ct === 'work') start = nextWork(start);
+      const own = budgetOf(n, st);
+      r = { start, end: calcEnd(start, d, ct), dur: d, parent: false, driven, own, total: own };
+    }
+    r.ct = ct;
+    S[n.id] = Object.assign(r, meta[n.id]);
+    return S[n.id];
+  }
+  walk(st.tree, n => { calc(n); });
+  return S;
+}
+function flatRows(st) {
+  const out = [];
+  (function f(list, level) {
+    list.forEach(n => {
+      out.push({ n, level, kids: n.children.length });
+      if (n.children.length && !n.collapsed) f(n.children, level + 1);
+    });
+  })(st.tree, 0);
+  return out;
+}
+
+/* ---- fase kategori & alokasi anggaran ---- */
+/* mengembalikan hari-hari terhitung dan rentang fase (i0..i1 = indeks hari, from..to = tanggal [to eksklusif]) */
+function phaseBreaks(n, s) {
+  const days = daysOf(s.start, s.end, s.ct);
+  const ph = (!s.parent && n.phases && n.phases.length >= 2) ? n.phases : null;
+  if (!ph) return { days, ranges: [{ cat: n.cat || null, k: 0, i0: 0, i1: days.length, from: s.start, to: s.end + 1 }] };
+  const tot = ph.reduce((a, p) => a + Math.max(0, +p.days || 0), 0) || 1;
+  let cum = 0, i0 = 0; const ranges = [];
+  ph.forEach((p, k) => {
+    cum += Math.max(0, +p.days || 0);
+    let i1 = k === ph.length - 1 ? days.length : Math.round(cum / tot * days.length);
+    i1 = Math.max(i0, Math.min(days.length, i1));
+    if (i1 > i0) ranges.push({ cat: p.cat || null, k, i0, i1 });
+    i0 = i1;
+  });
+  ranges.forEach((r, j) => {
+    r.from = j === 0 ? s.start : days[r.i0];
+    r.to = j === ranges.length - 1 ? s.end + 1 : days[ranges[j + 1].i0];
+  });
+  return { days, ranges };
+}
+const pkey = (dn, period) => { const d = dnDate(dn), y = d.getUTCFullYear(); return period === 'year' ? String(y) : y + '-' + String(d.getUTCMonth() + 1).padStart(2, '0'); };
+/* kelompok hari per tahun/bulan untuk editor distribusi custom */
+function groupDays(start, end, ct, mode) {
+  const g = new Map();
+  daysOf(start, end, ct).forEach(dn => { const k = pkey(dn, mode); g.set(k, (g.get(k) || 0) + 1); });
+  return g;
+}
+function allocate(n, s, st) {
+  const b = n.budget || {}, out = [];
+  const total = budgetOf(n, st);
+  if (!total) return out;
+  const { days, ranges } = phaseBreaks(n, s);
+  const catAt = new Array(days.length);
+  ranges.forEach(r => { for (let i = r.i0; i < r.i1; i++) catAt[i] = r.cat; });
+  const w = new Array(days.length).fill(0), c = b.custom || {}, mode = b.mode || 'pro';
+  let done = false;
+  if (mode === 'year' || mode === 'month') {
+    const groups = {};
+    days.forEach((dn, i) => { const k = pkey(dn, mode); (groups[k] = groups[k] || []).push(i); });
+    let W = 0; Object.keys(groups).forEach(k => { W += Math.max(0, +c[k] || 0); });
+    if (W > 0) { Object.keys(groups).forEach(k => { const x = Math.max(0, +c[k] || 0) / W; groups[k].forEach(i => w[i] = x / groups[k].length); }); done = true; }
+  } else if (mode === 'cat' && ranges.length > 1) {
+    let W = 0; ranges.forEach(r => W += Math.max(0, +c[r.k] || 0));
+    if (W > 0) { ranges.forEach(r => { const x = Math.max(0, +c[r.k] || 0) / W; for (let i = r.i0; i < r.i1; i++) w[i] = x / (r.i1 - r.i0); }); done = true; }
+  }
+  if (!done) w.fill(1 / days.length);
+  days.forEach((dn, i) => { if (w[i] > 0) out.push({ dn, cat: catAt[i] || null, amt: total * w[i] }); });
+  return out;
+}
+function buildAlloc(st, S) {
+  const rows = [];
+  walk(st.tree, n => {
+    const s = S[n.id]; if (!s) return;
+    allocate(n, s, st).forEach(e => rows.push({ dn: e.dn, cat: e.cat, amt: e.amt, top: s.top, id: n.id }));
+  });
+  return rows;
+}
+function fillPeriods(keys, period) {
+  if (!keys.length) return [];
+  keys = keys.slice().sort();
+  const out = [];
+  if (period === 'year') { for (let y = +keys[0]; y <= +keys[keys.length - 1]; y++) out.push(String(y)); return out; }
+  let [y, m] = keys[0].split('-').map(Number); const [ly, lm] = keys[keys.length - 1].split('-').map(Number);
+  while (y < ly || (y === ly && m <= lm)) { out.push(y + '-' + String(m).padStart(2, '0')); m++; if (m > 12) { m = 1; y++; } }
+  return out;
+}
+function pivot(rows, rowKey, period) {
+  const keys = new Set(), map = new Map();
+  rows.forEach(r => {
+    const k = rowKey(r), p = pkey(r.dn, period); keys.add(p);
+    let o = map.get(k); if (!o) { o = { total: 0, by: {} }; map.set(k, o); }
+    o.total += r.amt; o.by[p] = (o.by[p] || 0) + r.amt;
+  });
+  return { periods: fillPeriods([...keys], period), map };
+}
+function periodLabel(k) { return k.length === 4 ? k : MON[+k.slice(5, 7) - 1] + ' ' + k.slice(0, 4); }
+
+/* ---- skala waktu (dipakai Gantt dan PDF) ---- */
+function alignRange(unit, lo, hi) {
+  if (unit === 'D') return [lo - 3, hi + 10];
+  if (unit === 'W') { const a = lo - ((dowOf(lo) + 6) % 7) - 7; let b = hi + 14; b = b - ((dowOf(b) + 6) % 7) + 7; return [a, b]; }
+  if (unit === 'M') { const d = dnDate(lo), e = dnDate(hi); return [monthStart(d.getUTCFullYear(), d.getUTCMonth()), monthStart(e.getUTCFullYear(), e.getUTCMonth() + 2)]; }
+  const d = dnDate(lo), e = dnDate(hi);
+  return [monthStart(d.getUTCFullYear(), Math.floor(d.getUTCMonth() / 3) * 3), monthStart(e.getUTCFullYear(), Math.floor(e.getUTCMonth() / 3) * 3 + 6)];
+}
+function buildTicks(unit, min, max) {
+  const bottom = [], top = [];
+  const months = () => {
+    let d = dnDate(min), y = d.getUTCFullYear(), m = d.getUTCMonth();
+    for (; ;) {
+      const a = monthStart(y, m), b = monthStart(y, m + 1);
+      if (a >= max) break;
+      top.push({ from: Math.max(a, min), to: Math.min(b, max), label: MONL[m] + ' ' + y });
+      m++; if (m > 11) { m = 0; y++; }
+    }
+  };
+  const years = () => {
+    let y = dnDate(min).getUTCFullYear();
+    for (; ;) { const a = monthStart(y, 0), b = monthStart(y + 1, 0); if (a >= max) break; top.push({ from: Math.max(a, min), to: Math.min(b, max), label: String(y) }); y++; }
+  };
+  if (unit === 'D') {
+    for (let d = min; d < max; d++) { const w = dowOf(d); bottom.push({ from: d, to: d + 1, label: String(dnDate(d).getUTCDate()), we: w === 0 || w === 6 }); }
+    months();
+  } else if (unit === 'W') {
+    for (let d = min; d < max; d += 7) { const dt = dnDate(d); bottom.push({ from: d, to: d + 7, label: dt.getUTCDate() + ' ' + MON[dt.getUTCMonth()] }); }
+    months();
+  } else if (unit === 'M') {
+    let d = dnDate(min), y = d.getUTCFullYear(), m = d.getUTCMonth();
+    for (; ;) { const a = monthStart(y, m), b = monthStart(y, m + 1); if (a >= max) break; bottom.push({ from: a, to: b, label: MON[m] }); m++; if (m > 11) { m = 0; y++; } }
+    years();
+  } else {
+    let d = dnDate(min), y = d.getUTCFullYear(), q = Math.floor(d.getUTCMonth() / 3);
+    for (; ;) { const a = monthStart(y, q * 3), b = monthStart(y, q * 3 + 3); if (a >= max) break; bottom.push({ from: a, to: b, label: 'Q' + (q + 1) }); q++; if (q > 3) { q = 0; y++; } }
+    years();
+  }
+  return { bottom, top };
+}
+/* rute garis dependensi (elbow connector) */
+function routeDep(x1, y1, fromEnd, x2, y2, toEnd, rh) {
+  const g = 10, sx = fromEnd ? x1 + g : x1 - g, tx = toEnd ? x2 + g : x2 - g;
+  const pts = [[x1, y1], [sx, y1]];
+  if (fromEnd && !toEnd && tx >= sx) pts.push([sx, y2]);
+  else if (fromEnd === toEnd) { const xm = fromEnd ? Math.max(sx, tx) : Math.min(sx, tx); pts.pop(); pts.push([xm, y1], [xm, y2]); }
+  else { const ym = y1 + (y2 > y1 ? rh / 2 : -rh / 2); pts.push([sx, ym], [tx, ym], [tx, y2]); }
+  pts.push([x2, y2]);
+  return pts;
+}
+/* titik awal/akhir dependensi: [pred sisi akhir?, succ sisi akhir?] */
+const DEP_SIDES = { FS: [true, false], SS: [false, false], FF: [true, true], SF: [false, true] };
+
+if (typeof module !== 'undefined') {
+  module.exports = { toDN, fromDN, dowOf, setCalendar, nextWork, addWork, addUnits, calcEnd, countDays, daysOf, emptyState, sampleState, mkNode, walk, locate, subtreeIds, cloneNode, remapDeps, sanitize, normalizeState, computeSchedule, flatRows, phaseBreaks, allocate, buildAlloc, pivot, groupDays, alignRange, buildTicks, routeDep, reaches, idMap, conv, fmtNum, fmtMoney, uid };
+}
+
+/* =====================================================================
+   UI: state aplikasi, render grid + Gantt, interaksi
+   ===================================================================== */
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const RH = 34;
+const PPD = { Q: 1.0, M: 3.0, W: 9, D: 30 };
+const LS_DRAFT = 'pscheduler.draft.v1', LS_PREFS = 'pscheduler.prefs.v1';
+let state = null, S = {}, rows = [];
+const ui = {
+  sel: null, tf: 'M', zoom: 1, theme: 'light', gridW: 660, hidden: [],
+  cloudId: null, cloudRev: 0, dirty: false, user: null, isEditor: false, clip: null,
+  undo: [], redo: [], g: null, focusName: null
+};
+const canEdit = () => !ui.cloudId || ui.isEditor;
+const catOf = id => state.categories.find(c => c.id === id);
+const catColor = id => { const c = catOf(id); return c ? c.color : '#94a3b8'; };
+const catName = id => { const c = catOf(id); return c ? c.name : 'Tanpa kategori'; };
+const dispCur = () => state.settings.currency;
+
+/* ---------- toast, modal, menu ---------- */
+function toast(msg, type) {
+  const t = document.createElement('div'); t.className = 'toast ' + (type || ''); t.textContent = msg;
+  $('#toastRoot').appendChild(t); setTimeout(() => t.remove(), type === 'err' ? 6500 : 3300);
+}
+const modalStack = [];
+function openModal(title, html, o) {
+  o = o || {};
+  const back = document.createElement('div'); back.className = 'modal-back';
+  back.innerHTML = '<div class="modal ' + (o.cls || '') + '" role="dialog"><h3><span>' + title + '</span><button class="btn sm" data-x>✕</button></h3><div class="mb">' + html + '</div><div class="mf"></div></div>';
+  $('#modalRoot').appendChild(back);
+  const m = {
+    el: back, body: back.querySelector('.mb'), foot: back.querySelector('.mf'),
+    close() { back.remove(); const i = modalStack.indexOf(m); if (i >= 0) modalStack.splice(i, 1); if (o.onClose) o.onClose(); }
+  };
+  back.querySelector('[data-x]').onclick = () => m.close();
+  if (!o.sticky) back.addEventListener('mousedown', e => { if (e.target === back) m.close(); });
+  modalStack.push(m);
+  (o.buttons || []).forEach(b => {
+    const el = document.createElement('button'); el.className = 'btn ' + (b.cls || ''); el.textContent = b.label;
+    el.onclick = () => { const r = b.onClick && b.onClick(m); if (r !== false) m.close(); };
+    m.foot.appendChild(el);
+  });
+  if (!(o.buttons && o.buttons.length)) m.foot.remove();
+  return m;
+}
+function confirmBox(msg, o) {
+  o = o || {};
+  return new Promise(res => {
+    let done = false;
+    openModal(o.title || 'Konfirmasi', '<p style="margin:0;white-space:pre-line">' + esc(msg) + '</p>', {
+      cls: 'narrow', sticky: true, onClose() { if (!done) res(false); },
+      buttons: [{ label: 'Batal', onClick() { done = true; res(false); } }, { label: o.ok || 'OK', cls: o.danger ? 'danger' : 'primary', onClick() { done = true; res(true); } }]
+    });
+  });
+}
+function promptBox(title, label, value) {
+  return new Promise(res => {
+    let done = false;
+    const m = openModal(title, '<label class="f">' + esc(label) + '<input id="pbIn" type="text" value="' + esc(value || '') + '"></label>', {
+      cls: 'narrow', sticky: true, onClose() { if (!done) res(null); },
+      buttons: [{ label: 'Batal', onClick() { done = true; res(null); } }, { label: 'OK', cls: 'primary', onClick() { done = true; res(m.body.querySelector('#pbIn').value.trim()); } }]
+    });
+    const i = m.body.querySelector('#pbIn'); i.focus(); i.select();
+    i.addEventListener('keydown', e => { if (e.key === 'Enter') m.foot.querySelector('.primary').click(); });
+  });
+}
+function showMenu(items, x, y) {
+  const root = $('#menuRoot'); root.innerHTML = '';
+  const m = document.createElement('div'); m.className = 'ctx';
+  items.forEach(it => {
+    if (it === '-') { const s = document.createElement('div'); s.className = 'sep'; m.appendChild(s); return; }
+    const b = document.createElement('button'); b.textContent = it.label;
+    if (it.dis) b.disabled = true; if (it.danger) b.className = 'danger';
+    b.onclick = () => { closeMenu(); it.run(); };
+    m.appendChild(b);
+  });
+  root.appendChild(m);
+  const r = m.getBoundingClientRect();
+  m.style.left = Math.max(4, Math.min(x, innerWidth - r.width - 4)) + 'px';
+  m.style.top = Math.max(4, Math.min(y, innerHeight - r.height - 4)) + 'px';
+}
+const closeMenu = () => { $('#menuRoot').innerHTML = ''; };
+document.addEventListener('mousedown', e => { if (!e.target.closest('.ctx')) closeMenu(); }, true);
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeMenu(); const m = modalStack[modalStack.length - 1]; if (m) m.close(); }
+});
+
+/* ---------- preferensi & draf lokal ---------- */
+function applyTheme() { document.documentElement.dataset.theme = ui.theme; }
+function loadPrefs() {
+  let p = {}; try { p = JSON.parse(localStorage.getItem(LS_PREFS) || '{}'); } catch (e) { }
+  const small = innerWidth < 760;
+  ui.theme = p.theme || (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  ui.tf = p.tf || 'M'; ui.zoom = p.zoom || 1;
+  ui.gridW = p.gridW || Math.min(660, Math.round(innerWidth * (small ? .62 : .52)));
+  ui.hidden = p.hidden || (small ? ['end', 'pic', 'cat', 'bud', 'dep'] : []);
+  applyTheme();
+  $('#main').style.setProperty('--gridW', ui.gridW + 'px');
+}
+function savePrefs() { try { localStorage.setItem(LS_PREFS, JSON.stringify({ theme: ui.theme, tf: ui.tf, zoom: ui.zoom, gridW: ui.gridW, hidden: ui.hidden })); } catch (e) { } }
+let draftTimer = null;
+function saveDraft() {
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(() => {
+    try { localStorage.setItem(LS_DRAFT, JSON.stringify({ state, cloudId: ui.cloudId, cloudRev: ui.cloudRev, dirty: ui.dirty })); } catch (e) { }
+  }, 300);
+}
+
+/* ---------- mutasi, undo/redo ---------- */
+function recompute() {
+  S = computeSchedule(state); rows = flatRows(state);
+  if (ui.sel && !S[ui.sel]) ui.sel = null;
+}
+function mutate(fn, opt) {
+  opt = opt || {};
+  if (!canEdit()) { toast('Mode lihat saja. Masuk sebagai editor atau salin ke draf lokal untuk mengedit.', 'warn'); render(); return false; }
+  const snap = JSON.stringify(state);
+  if (fn() === false) return false;
+  ui.undo.push(snap); if (ui.undo.length > 80) ui.undo.shift(); ui.redo.length = 0;
+  const notes = sanitize(state);
+  if (notes.length) toast(notes[0] + (notes.length > 1 ? ' (+' + (notes.length - 1) + ' lainnya)' : ''), 'warn');
+  ui.dirty = true; recompute();
+  if (opt.light) renderLight(); else render();
+  saveDraft();
+  return true;
+}
+function undo() {
+  if (!ui.undo.length || !canEdit()) return;
+  ui.redo.push(JSON.stringify(state)); state = JSON.parse(ui.undo.pop());
+  ui.dirty = true; recompute(); render(); saveDraft();
+}
+function redo() {
+  if (!ui.redo.length || !canEdit()) return;
+  ui.undo.push(JSON.stringify(state)); state = JSON.parse(ui.redo.pop());
+  ui.dirty = true; recompute(); render(); saveDraft();
+}
+function setState(st, cloud) {
+  state = st; ui.undo = []; ui.redo = []; ui.sel = null; ui.g = null;
+  ui.cloudId = cloud ? cloud.id : null; ui.cloudRev = cloud ? cloud.rev : 0; ui.dirty = false;
+  recompute(); render(); saveDraft();
+}
+
+/* ---------- render ---------- */
+function render() { renderTop(); renderGrid(); renderGantt(); renderStatus(); renderBanner(); afterRender(); }
+function renderLight() { renderTop(); renderGantt(); renderStatus(); }
+function afterRender() {
+  if (ui.focusName) {
+    const id = ui.focusName; ui.focusName = null;
+    const el = document.querySelector('.g-row[data-id="' + id + '"] [data-f="name"]');
+    if (el) { el.scrollIntoView({ block: 'nearest' }); el.focus(); el.select(); }
+  }
+}
+function renderTop() {
+  const nm = $('#scenName'); if (document.activeElement !== nm) nm.value = state.meta.name;
+  nm.disabled = !canEdit();
+  $('#dirtyDot').classList.toggle('hidden', !(ui.cloudId && ui.dirty && canEdit()));
+  document.querySelectorAll('[data-edit]').forEach(b => b.disabled = !canEdit());
+  if (canEdit()) { $('#undoBtn').disabled = !ui.undo.length; $('#redoBtn').disabled = !ui.redo.length; }
+  document.querySelectorAll('#tfSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === ui.tf));
+  document.querySelectorAll('#curSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === state.settings.currency));
+  $('#rateBtn').textContent = 'Kurs: 1 USD = ' + fmtNum(state.settings.rate, 'IDR') + ' Rp';
+  $('#themeBtn').textContent = ui.theme === 'dark' ? '☀ Terang' : '☾ Gelap';
+  renderAuth();
+}
+function renderBanner() {
+  const b = $('#banner');
+  if (canEdit()) { b.classList.add('hidden'); return; }
+  b.classList.remove('hidden');
+  b.innerHTML = '<span>Mode <b>lihat saja</b>: skenario cloud hanya bisa diubah oleh editor.</span>' +
+    (ui.user ? '' : '<button class="btn sm" data-cmd="login">Masuk dengan Google</button>') +
+    '<button class="btn sm" data-cmd="detach">Salin ke draf lokal (bisa diedit, tidak tersimpan ke cloud)</button>';
+}
+function renderStatus() {
+  let leaf = 0, par = 0, lo = Infinity, hi = -Infinity, tot = 0;
+  state.tree.forEach(n => { tot += S[n.id] ? S[n.id].total : 0; });
+  walk(state.tree, n => { const s = S[n.id]; if (!s) return; s.parent ? par++ : leaf++; lo = Math.min(lo, s.start); hi = Math.max(hi, s.end); });
+  $('#statusbar').innerHTML = '<span>' + (leaf + par) + ' aktivitas (' + par + ' induk)</span>' +
+    (isFinite(lo) ? '<span>Periode: ' + fmtD(lo) + ' s/d ' + fmtD(hi) + ' (' + (hi - lo + 1) + ' hari kalender)</span>' : '') +
+    '<span>Total anggaran: <b>' + fmtMoney(tot, dispCur()) + '</b></span>' +
+    '<span>' + (ui.cloudId ? 'Cloud: ' + esc(ui.cloudId) + ' (rev ' + ui.cloudRev + ')' : 'Draf lokal') + '</span>' +
+    '<span>' + (canEdit() ? 'Bisa mengedit' : 'Hanya lihat') + '</span>';
+}
+
+/* ----- grid kiri ----- */
+const COLS = [
+  { k: 'h', w: 22 }, { k: 'm', w: 30 }, { k: 'wbs', w: 54, t: 'ID' }, { k: 'name', w: 270, t: 'Aktivitas' },
+  { k: 'dur', w: 114, t: 'Durasi' }, { k: 'start', w: 134, t: 'Mulai' }, { k: 'end', w: 134, t: 'Selesai', opt: 'Selesai' },
+  { k: 'pic', w: 110, t: 'PIC', opt: 'PIC' }, { k: 'cat', w: 150, t: 'Kategori', opt: 'Kategori' },
+  { k: 'bud', w: 132, t: 'Anggaran', opt: 'Anggaran' }, { k: 'dep', w: 120, t: 'Dependensi', opt: 'Dependensi' }
+];
+const colOn = c => !c.opt || !ui.hidden.includes(c.k);
+function depText(n) {
+  return n.deps.map(d => {
+    const p = S[d.id]; if (!p) return '';
+    return p.wbs + (d.type === 'FS' && !d.lag ? '' : d.type) + (d.lag ? (d.lag > 0 ? '+' : '') + d.lag : '');
+  }).filter(Boolean).join(', ');
+}
+function renderGrid() {
+  const cols = COLS.filter(colOn), total = cols.reduce((a, c) => a + c.w, 0), ce = canEdit(), dis = ce ? '' : 'disabled';
+  const cur = dispCur();
+  let h = '<div style="min-width:' + total + 'px"><div class="g-head">' + cols.map(c => '<div class="c" style="width:' + c.w + 'px">' +
+    (c.k === 'bud' ? 'Anggaran (' + cur + ')' : (c.t || '')) + '</div>').join('') + '</div>';
+  if (!rows.length) h += '<div class="empty">Belum ada aktivitas.<br>Klik <b>+ Aktivitas</b> untuk mulai.</div>';
+  rows.forEach(r => {
+    const n = r.n, s = S[n.id], par = s.parent;
+    const cell = (k, html) => { const c = cols.find(x => x.k === k); return c ? '<div class="c c-' + k + '" style="width:' + c.w + 'px">' + html + '</div>' : ''; };
+    let catHtml;
+    if (n.phases && !par) {
+      catHtml = '<button class="linkbtn" data-act="edit" data-sec="cat" title="' + esc(n.phases.map(p => catName(p.cat) + ' (' + p.days + ')').join(' + ')) + '">' +
+        n.phases.map(p => '<span class="sw" style="background:' + catColor(p.cat) + '"></span>').join('') + n.phases.length + ' fase</button>';
+    } else {
+      catHtml = '<select class="in" data-f="cat" ' + dis + '><option value="">(tanpa)</option>' +
+        state.categories.map(c => '<option value="' + esc(c.id) + '"' + (c.id === n.cat ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select>';
+    }
+    const bval = par ? s.total : s.own;
+    const lockMark = (!par && n.deps.length && n.lock) ? '<span class="lk" title="Tanggal mulai dikunci (mengabaikan dependensi)">🔒</span>' : '';
+    const unitLbl = s.ct === 'cal' ? 'Kal' : 'HK';
+    h += '<div class="g-row' + (n.id === ui.sel ? ' sel' : '') + '" data-id="' + n.id + '">' +
+      cell('h', '<span ' + (ce ? 'draggable="true"' : '') + ' class="dh" style="cursor:grab;padding:6px 3px" title="Seret untuk memindahkan">⠿</span>') +
+      cell('m', '<button class="ib" data-act="menu" title="Menu aktivitas">⋯</button>') +
+      cell('wbs', s.wbs) +
+      cell('name', '<div class="nm" style="padding-left:' + r.level * 16 + 'px">' +
+        (r.kids ? '<span class="chev" data-act="toggle" title="Buka/tutup">' + (n.collapsed ? '▸' : '▾') + '</span>' : '<span class="chev"></span>') +
+        '<input class="in' + (par ? ' b' : '') + '" data-f="name" value="' + esc(n.name) + '" ' + dis + '></div>') +
+      cell('dur', par ? '<span class="muted" style="padding-left:6px" title="Rentang dari sub-aktivitas">' + s.dur + ' ' + unitLbl + '</span>' :
+        '<input class="in" type="number" min="0" step="1" data-f="dur" value="' + n.dur + '" style="width:54px" ' + dis + '>' +
+        '<select class="in" data-f="cal" style="width:52px" ' + dis + '><option value="work"' + (n.calType === 'work' ? ' selected' : '') + '>HK</option><option value="cal"' + (n.calType === 'cal' ? ' selected' : '') + '>Kal</option></select>') +
+      cell('start', '<input class="in" type="date" data-f="start" value="' + fromDN(s.start) + '" ' + (par ? 'disabled' : dis) + '>' + lockMark) +
+      cell('end', '<input class="in" type="date" data-f="end" value="' + fromDN(s.end) + '" ' + (par ? 'disabled' : dis) + '>') +
+      cell('pic', '<input class="in" data-f="pic" value="' + esc(n.pic) + '" ' + dis + '>') +
+      cell('cat', catHtml) +
+      cell('bud', '<button class="linkbtn" data-act="edit" data-sec="budget" style="' + (par ? 'font-weight:700' : '') + '" title="' + (par ? 'Total termasuk sub-aktivitas' : esc(fmtNum(n.budget.amount, n.budget.cur) + ' ' + n.budget.cur)) + '">' + (bval ? fmtNum(bval, cur) : '-') + '</button>') +
+      cell('dep', par ? '' : '<button class="linkbtn" data-act="edit" data-sec="deps" title="' + esc(n.deps.map(d => S[d.id] ? S[d.id].wbs + ' ' + (locate(state.tree, d.id).node.name) : '').join('\n')) + '">' + (depText(n) || (ce ? '+' : '')) + '</button>') +
+      '</div>';
+  });
+  h += '<div style="height:60px"></div></div>';
+  $('#gridInner').innerHTML = h;
+}
+
+/* ----- Gantt kanan ----- */
+function tip(n, s) {
+  const b = n.budget;
+  return esc(s.wbs + '  ' + n.name + '\n' + fmtD(s.start) + ' s/d ' + fmtD(s.end) + ' (' + s.dur + (s.ct === 'cal' ? ' hari kalender' : ' hari kerja') + ')' +
+    (n.pic ? '\nPIC: ' + n.pic : '') + (s.total ? '\nAnggaran: ' + fmtMoney(s.total, dispCur()) : '') +
+    (n.phases ? '\nFase: ' + n.phases.map(p => catName(p.cat)).join(' → ') : (n.cat ? '\nKategori: ' + catName(n.cat) : '')));
+}
+function renderGantt() {
+  const pane = $('#ganttPane'), unit = ui.tf, ppd = PPD[unit] * ui.zoom;
+  const prevG = ui.g, leftDate = prevG ? prevG.min + pane.scrollLeft / prevG.ppd : null;
+  let lo = Infinity, hi = -Infinity;
+  for (const id in S) { const s = S[id]; if (s.start < lo) lo = s.start; if (s.end > hi) hi = s.end; }
+  if (!isFinite(lo)) { lo = todayDN(); hi = lo + 60; }
+  const [min, max] = alignRange(unit, lo, hi);
+  ui.g = { min, max, ppd };
+  const W = Math.round((max - min) * ppd) + 280, X = dn => (dn - min) * ppd;
+  const tk = buildTicks(unit, min, max);
+  const cell = (c, cls) => '<div class="gt-cell ' + (cls || '') + (c.we ? ' we' : '') + '" style="left:' + X(c.from) + 'px;width:' + (c.to - c.from) * ppd + 'px">' + c.label + '</div>';
+  let h = '<div class="gt" style="width:' + W + 'px"><div class="gt-head"><div class="gt-tier" style="top:0">' + tk.top.map(c => cell(c)).join('') +
+    '</div><div class="gt-tier" style="top:24px">' + tk.bottom.map(c => cell(c, 'c2')).join('') + '</div></div>';
+  const H = rows.length * RH;
+  h += '<div class="gt-body" style="height:' + (H + 60) + 'px">';
+  if (unit === 'D') tk.bottom.forEach(c => { if (c.we) h += '<div class="gt-we" style="left:' + X(c.from) + 'px;width:' + ppd + 'px"></div>'; });
+  tk.bottom.forEach(c => { h += '<div class="gt-vl" style="left:' + X(c.from) + 'px"></div>'; });
+  const t0 = todayDN();
+  if (t0 >= min && t0 < max) h += '<div class="gt-today" style="left:' + (X(t0) + (unit === 'D' ? ppd / 2 - 1 : 0)) + 'px" title="Hari ini"></div>';
+  rows.forEach((r, i) => { h += '<div class="gt-rowbg' + (r.n.id === ui.sel ? ' sel' : '') + '" data-id="' + r.n.id + '" style="top:' + i * RH + 'px"></div>'; });
+  const pos = {};
+  rows.forEach((r, i) => {
+    const n = r.n, s = S[n.id], x = X(s.start), x2 = X(s.end + 1), w = Math.max(3, x2 - x), y = i * RH;
+    pos[n.id] = { i, x, x2: Math.max(x2, x + 3), s };
+    const common = ' data-id="' + n.id + '" title="' + tip(n, s) + '"';
+    let labelX;
+    if (s.parent) {
+      h += '<div class="bar sum"' + common + ' style="left:' + x + 'px;top:' + (y + (RH - 10) / 2) + 'px;width:' + w + 'px;background:' + (n.cat ? catColor(n.cat) : '#475569') + '"></div>';
+      labelX = x + w + 6;
+    } else if (s.dur === 0) {
+      const cx = x + Math.min(ppd, 30) / 2;
+      h += '<div class="bar ms"' + common + ' style="left:' + (cx - 7) + 'px;top:' + (y + 10) + 'px;background:' + catColor(n.cat) + '"></div>';
+      labelX = cx + 13; pos[n.id].x = cx - 7; pos[n.id].x2 = cx + 7;
+    } else {
+      const pb = phaseBreaks(n, s);
+      if (pb.ranges.length > 1) {
+        h += '<div class="bar"' + common + ' style="left:' + x + 'px;top:' + (y + 8) + 'px;width:' + w + 'px">' +
+          pb.ranges.map(r2 => '<i style="left:' + (X(r2.from) - x) + 'px;width:' + Math.max(1, (r2.to - r2.from) * ppd) + 'px;background:' + catColor(r2.cat) + '"></i>').join('') + '</div>';
+      } else {
+        h += '<div class="bar"' + common + ' style="left:' + x + 'px;top:' + (y + 8) + 'px;width:' + w + 'px;background:' + catColor(n.cat) + '"></div>';
+      }
+      labelX = x + w + 6;
+    }
+    h += '<div class="bar-label" style="left:' + labelX + 'px;top:' + (y + 9) + 'px">' + esc(n.name) + '</div>';
+  });
+  // panah dependensi
+  let svg = '<svg class="deps" width="' + W + '" height="' + (H + 60) + '"><defs><marker id="arr" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0L7,3.5L0,7z" fill="currentColor"/></marker></defs>';
+  rows.forEach(r => {
+    const p2 = pos[r.n.id]; if (!p2 || p2.s.parent) return;
+    r.n.deps.forEach(d => {
+      const p1 = pos[d.id]; if (!p1) return;
+      const sd = DEP_SIDES[d.type] || DEP_SIDES.FS;
+      const x1 = sd[0] ? p1.x2 : p1.x, x2 = sd[1] ? p2.x2 : p2.x;
+      const pts = routeDep(x1, p1.i * RH + RH / 2, sd[0], x2, p2.i * RH + RH / 2, sd[1], RH);
+      svg += '<path d="M' + pts.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join('L') + '" fill="none" stroke="currentColor" stroke-width="1.2" marker-end="url(#arr)"/>';
+    });
+  });
+  h += svg + '</svg></div></div>';
+  $('#ganttInner').innerHTML = h;
+  if (leftDate !== null) pane.scrollLeft = Math.max(0, (leftDate - min) * ppd);
+  else pane.scrollLeft = Math.max(0, (lo - min) * ppd - 30);
+}
+function selectRow(id) {
+  ui.sel = id;
+  document.querySelectorAll('.g-row.sel,.gt-rowbg.sel').forEach(e => e.classList.remove('sel'));
+  document.querySelectorAll('.g-row[data-id="' + id + '"],.gt-rowbg[data-id="' + id + '"]').forEach(e => e.classList.add('sel'));
+}
+
+/* ---------- aksi pada aktivitas ---------- */
+function newNode(o) { return mkNode(Object.assign({ budget: { amount: 0, cur: state.settings.currency, mode: 'pro', custom: {} } }, o || {})); }
+function addActivity(kind) {
+  mutate(() => {
+    const sel = ui.sel && locate(state.tree, ui.sel);
+    let list, parent = null, idx;
+    if (kind === 'child' && sel) { parent = sel.node; list = sel.node.children; idx = list.length; sel.node.collapsed = false; sel.node.deps = []; }
+    else if (kind === 'sibling' && sel) { list = sel.list; idx = sel.index + 1; parent = sel.parent; }
+    else { list = state.tree; idx = list.length; }
+    const prev = list[idx - 1];
+    let start;
+    if (prev && S[prev.id]) start = fromDN(S[prev.id].end + 1);
+    else if (parent && S[parent.id]) start = fromDN(S[parent.id].start);
+    else if (rows.length) { let lo = Infinity; for (const id in S) lo = Math.min(lo, S[id].start); start = fromDN(lo); }
+    else start = fromDN(nextWork(todayDN()));
+    const nn = newNode({ start, cat: parent ? parent.cat : null });
+    list.splice(idx, 0, nn); ui.sel = nn.id; ui.focusName = nn.id;
+  });
+}
+function moveNode(id, targetId, pos) {
+  if (id === targetId) return false;
+  const a = locate(state.tree, id), t = locate(state.tree, targetId);
+  if (!a || !t) return false;
+  if (subtreeIds(a.node).has(targetId)) { toast('Tidak bisa dipindahkan ke dalam turunannya sendiri', 'warn'); return false; }
+  a.list.splice(a.index, 1);
+  const t2 = locate(state.tree, targetId);
+  if (pos === 'inside') { t2.node.children.push(a.node); t2.node.collapsed = false; }
+  else t2.list.splice(t2.index + (pos === 'after' ? 1 : 0), 0, a.node);
+  ui.sel = id;
+}
+function moveToParent(id, parentId) {
+  const a = locate(state.tree, id); if (!a) return false;
+  if (parentId && subtreeIds(a.node).has(parentId)) { toast('Tujuan tidak valid', 'warn'); return false; }
+  a.list.splice(a.index, 1);
+  if (!parentId) state.tree.push(a.node);
+  else { const p = locate(state.tree, parentId); p.node.children.push(a.node); p.node.collapsed = false; }
+  ui.sel = id;
+}
+function actIndent(id) {
+  mutate(() => {
+    const a = locate(state.tree, id); if (!a || a.index === 0) { toast('Tidak ada aktivitas di atasnya untuk dijadikan induk', 'warn'); return false; }
+    const prev = a.list[a.index - 1]; a.list.splice(a.index, 1); prev.children.push(a.node); prev.collapsed = false;
+  });
+}
+function actOutdent(id) {
+  mutate(() => {
+    const a = locate(state.tree, id); if (!a || !a.parent) return false;
+    const g = locate(state.tree, a.parent.id); a.list.splice(a.index, 1); g.list.splice(g.index + 1, 0, a.node);
+  });
+}
+function actShift(id, d) {
+  mutate(() => {
+    const a = locate(state.tree, id), j = a.index + d; if (j < 0 || j >= a.list.length) return false;
+    const t = a.list[j]; a.list[j] = a.node; a.list[a.index] = t;
+  });
+}
+function actDuplicate(id) {
+  mutate(() => {
+    const l = locate(state.tree, id), map = new Map(), c = cloneNode(l.node, map); remapDeps(c, map);
+    c.name = l.node.name + ' (salinan)'; l.list.splice(l.index + 1, 0, c); ui.sel = c.id;
+  });
+}
+function actCopy(id) { const l = locate(state.tree, id); ui.clip = JSON.stringify(l.node); toast('Disalin: ' + l.node.name); }
+function actPaste(id, mode) {
+  if (!ui.clip) return;
+  mutate(() => {
+    const src = JSON.parse(ui.clip), map = new Map(), c = cloneNode(src, map); remapDeps(c, map);
+    if (!id) state.tree.push(c);
+    else { const l = locate(state.tree, id); if (mode === 'child') { l.node.collapsed = false; l.node.children.push(c); } else l.list.splice(l.index + 1, 0, c); }
+    ui.sel = c.id;
+  });
+}
+async function actDelete(id) {
+  const l = locate(state.tree, id); if (!l) return;
+  const cnt = subtreeIds(l.node).size - 1;
+  if (!await confirmBox('Hapus "' + l.node.name + '"' + (cnt ? ' beserta ' + cnt + ' sub-aktivitas' : '') + '?', { ok: 'Hapus', danger: true })) return;
+  mutate(() => { const x = locate(state.tree, id); x.list.splice(x.index, 1); if (ui.sel === id) ui.sel = null; });
+}
+function setCollapsed(fn) { walk(state.tree, n => { if (n.children.length) n.collapsed = fn(n); }); recompute(); render(); saveDraft(); }
+function rowMenu(id, x, y) {
+  selectRow(id);
+  const ce = canEdit(), l = locate(state.tree, id); if (!l) return;
+  showMenu([
+    { label: ce ? 'Edit detail…' : 'Lihat detail…', run: () => openEditor(id, {}) },
+    '-',
+    { label: 'Tambah sub-aktivitas', dis: !ce, run: () => { ui.sel = id; addActivity('child'); } },
+    { label: 'Tambah aktivitas di bawah', dis: !ce, run: () => { ui.sel = id; addActivity('sibling'); } },
+    '-',
+    { label: 'Duplikat', dis: !ce, run: () => actDuplicate(id) },
+    { label: 'Salin', run: () => actCopy(id) },
+    { label: 'Tempel sebagai sub-aktivitas', dis: !ce || !ui.clip, run: () => actPaste(id, 'child') },
+    { label: 'Tempel di bawah', dis: !ce || !ui.clip, run: () => actPaste(id, 'after') },
+    '-',
+    { label: 'Pindahkan ke…', dis: !ce, run: () => openMoveTo(id) },
+    { label: 'Naik', dis: !ce || l.index === 0, run: () => actShift(id, -1) },
+    { label: 'Turun', dis: !ce || l.index === l.list.length - 1, run: () => actShift(id, 1) },
+    { label: 'Jadikan sub dari atasnya (→)', dis: !ce || l.index === 0, run: () => actIndent(id) },
+    { label: 'Naikkan level (←)', dis: !ce || !l.parent, run: () => actOutdent(id) },
+    '-',
+    { label: 'Hapus', dis: !ce, danger: true, run: () => actDelete(id) }
+  ], x, y);
+}
+
+/* ---------- field inline di grid ---------- */
+function applyField(id, f, el) {
+  const v = el.value;
+  const light = (f === 'name' || f === 'pic');
+  mutate(() => {
+    const n = locate(state.tree, id).node;
+    switch (f) {
+      case 'name': n.name = v.trim() || 'Tanpa nama'; break;
+      case 'pic': n.pic = v; break;
+      case 'dur': n.dur = Math.max(0, Math.round(+v || 0)); break;
+      case 'cal': n.calType = v === 'cal' ? 'cal' : 'work'; break;
+      case 'cat': n.cat = v || null; break;
+      case 'start': {
+        if (isNaN(toDN(v))) return false;
+        n.start = v; if (n.deps.length) n.lock = true;
+        break;
+      }
+      case 'end': {
+        const dn = toDN(v), s = S[id].start;
+        if (isNaN(dn) || dn < s) { toast('Tanggal selesai tidak boleh sebelum tanggal mulai', 'warn'); return false; }
+        n.dur = n.calType === 'cal' ? dn - s + 1 : countDays(s, dn, 'work');
+        break;
+      }
+    }
+  }, { light });
+  if (!light) return;
+}
+
+/* ---------- event delegation ---------- */
+const gridInner = $('#gridInner'), ganttInner = $('#ganttInner'), gridPane = $('#gridPane'), ganttPane = $('#ganttPane');
+gridInner.addEventListener('change', e => {
+  const el = e.target.closest('[data-f]'); if (!el) return;
+  applyField(el.closest('.g-row').dataset.id, el.dataset.f, el);
+});
+gridInner.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input')) e.target.blur(); });
+gridInner.addEventListener('focusin', e => { const r = e.target.closest('.g-row'); if (r && r.dataset.id !== ui.sel) selectRow(r.dataset.id); });
+gridInner.addEventListener('click', e => {
+  const row = e.target.closest('.g-row'); if (!row) return;
+  const id = row.dataset.id, act = e.target.closest('[data-act]');
+  if (!act) { selectRow(id); return; }
+  if (act.dataset.act === 'toggle') { const n = locate(state.tree, id).node; n.collapsed = !n.collapsed; recompute(); render(); saveDraft(); }
+  else if (act.dataset.act === 'menu') { const r = act.getBoundingClientRect(); rowMenu(id, r.left, r.bottom + 2); }
+  else if (act.dataset.act === 'edit') { selectRow(id); openEditor(id, { sec: act.dataset.sec }); }
+});
+gridInner.addEventListener('contextmenu', e => { const row = e.target.closest('.g-row'); if (!row) return; e.preventDefault(); rowMenu(row.dataset.id, e.clientX, e.clientY); });
+ganttInner.addEventListener('click', e => { const t = e.target.closest('[data-id]'); if (t) selectRow(t.dataset.id); });
+ganttInner.addEventListener('dblclick', e => { const t = e.target.closest('.bar[data-id]'); if (t) openEditor(t.dataset.id, {}); });
+ganttInner.addEventListener('contextmenu', e => { const t = e.target.closest('[data-id]'); if (!t) return; e.preventDefault(); rowMenu(t.dataset.id, e.clientX, e.clientY); });
+
+/* drag & drop (mouse); di layar sentuh pakai menu "Pindahkan ke…" / indent */
+let drag = null;
+const clearDrop = () => document.querySelectorAll('.drop-before,.drop-after,.drop-inside,.dragging').forEach(e => e.classList.remove('drop-before', 'drop-after', 'drop-inside', 'dragging'));
+gridInner.addEventListener('dragstart', e => {
+  const h = e.target.closest('.dh'); if (!h || !canEdit()) { e.preventDefault(); return; }
+  const row = h.closest('.g-row'); drag = { id: row.dataset.id };
+  e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', drag.id);
+  try { e.dataTransfer.setDragImage(row, 20, 12); } catch (_) { }
+  setTimeout(() => row.classList.add('dragging'), 0);
+});
+gridInner.addEventListener('dragover', e => {
+  if (!drag) return; const row = e.target.closest('.g-row'); if (!row) return;
+  e.preventDefault();
+  document.querySelectorAll('.drop-before,.drop-after,.drop-inside').forEach(x => x.classList.remove('drop-before', 'drop-after', 'drop-inside'));
+  const r = row.getBoundingClientRect(), y = (e.clientY - r.top) / r.height;
+  const pos = y < .27 ? 'before' : y > .73 ? 'after' : 'inside';
+  drag.target = row.dataset.id; drag.pos = pos; row.classList.add('drop-' + pos);
+});
+gridInner.addEventListener('drop', e => {
+  e.preventDefault();
+  if (drag && drag.target) { const d = drag; clearDrop(); drag = null; mutate(() => moveNode(d.id, d.target, d.pos)); }
+});
+gridInner.addEventListener('dragend', () => { clearDrop(); drag = null; });
+
+/* sinkron scroll vertikal */
+gridPane.addEventListener('scroll', () => { if (ganttPane.scrollTop !== gridPane.scrollTop) ganttPane.scrollTop = gridPane.scrollTop; });
+ganttPane.addEventListener('scroll', () => { if (gridPane.scrollTop !== ganttPane.scrollTop) gridPane.scrollTop = ganttPane.scrollTop; });
+
+/* splitter */
+(function () {
+  const sp = $('#splitter'), main = $('#main');
+  sp.addEventListener('pointerdown', e => {
+    sp.setPointerCapture(e.pointerId); sp.classList.add('act');
+    const mv = ev => {
+      const r = main.getBoundingClientRect();
+      ui.gridW = Math.round(Math.max(150, Math.min(r.width - 120, ev.clientX - r.left)));
+      main.style.setProperty('--gridW', ui.gridW + 'px');
+    };
+    const up = () => { sp.classList.remove('act'); sp.removeEventListener('pointermove', mv); sp.removeEventListener('pointerup', up); savePrefs(); };
+    sp.addEventListener('pointermove', mv); sp.addEventListener('pointerup', up);
+  });
+})();
+
+$('#scenName').addEventListener('change', e => {
+  const v = e.target.value.trim() || 'Skenario tanpa nama';
+  mutate(() => { state.meta.name = v; }, { light: true });
+});
+
+/* ---------- perintah toolbar ---------- */
+function keepScroll(fn) { fn(); }
+function setTimeframe(tf, zoom) {
+  if (tf) ui.tf = tf; if (zoom) ui.zoom = zoom;
+  savePrefs(); renderTop(); renderGantt();
+}
+function scrollToToday() {
+  const g = ui.g; if (!g) return;
+  const t = todayDN();
+  if (t < g.min || t > g.max) { toast('Hari ini di luar rentang jadwal', 'warn'); return; }
+  ganttPane.scrollLeft = Math.max(0, (t - g.min) * g.ppd - ganttPane.clientWidth / 2);
+}
+const CMD = {
+  async new() {
+    if (ui.cloudId && ui.dirty && canEdit() && !await confirmBox('Ada perubahan yang belum disimpan ke cloud. Tetap buat skenario baru?', { ok: 'Buat baru' })) return;
+    if (!ui.cloudId && state.tree.length && !await confirmBox('Draf lokal saat ini akan diganti dengan skenario kosong. Lanjut?', { ok: 'Lanjut' })) return;
+    setState(emptyState(), null); history.replaceState(null, '', location.pathname);
+  },
+  import() { $('#fileIn').click(); },
+  export(b) { const r = b.getBoundingClientRect(); showMenu([{ label: 'PDF (jadwal + rekap anggaran)', run: exportPDF }, { label: 'Excel (.xlsx)', run: exportXLSX }, { label: 'JSON (cadangan lengkap)', run: exportJSON }], r.left, r.bottom + 2); },
+  'cloud-open': () => openCloudList(),
+  'cloud-save': () => cloudSave(false),
+  'cloud-share': () => cloudShare(),
+  login: () => cloudSignIn(),
+  logout: () => cloudSignOut(),
+  detach() { ui.cloudId = null; ui.cloudRev = 0; ui.dirty = false; history.replaceState(null, '', location.pathname); render(); saveDraft(); toast('Sekarang jadi draf lokal yang bisa diedit', 'ok'); },
+  theme() { ui.theme = ui.theme === 'dark' ? 'light' : 'dark'; applyTheme(); savePrefs(); renderTop(); },
+  'add-root': () => { const s = ui.sel; ui.sel = null; addActivity('root'); if (!ui.sel && s) ui.sel = s; },
+  'add-child'() { if (!ui.sel) { toast('Pilih dulu aktivitas induknya (klik barisnya)', 'warn'); return; } addActivity('child'); },
+  expand: () => setCollapsed(() => false),
+  collapse: () => setCollapsed(() => true),
+  undo, redo,
+  cats: () => openCategories(),
+  recap: () => openRecap(),
+  cur(b) { const v = b.dataset.v; if (v !== state.settings.currency) mutate(() => { state.settings.currency = v; }); },
+  rate: () => openRate(),
+  settings: () => openSettings(),
+  cols: () => openCols(),
+  tf(b) { setTimeframe(b.dataset.v); },
+  'zoom-in': () => setTimeframe(null, Math.min(4, +(ui.zoom * 1.25).toFixed(3))),
+  'zoom-out': () => setTimeframe(null, Math.max(.3, +(ui.zoom / 1.25).toFixed(3))),
+  today: scrollToToday
+};
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-cmd]'); if (!b || b.disabled) return;
+  const f = CMD[b.dataset.cmd]; if (f) f(b, e);
+});
+$('#fileIn').addEventListener('change', e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const rd = new FileReader();
+  rd.onload = async () => {
+    try {
+      const st = normalizeState(JSON.parse(rd.result));
+      if (state.tree.length && !await confirmBox('Import "' + f.name + '" akan mengganti data yang sedang dibuka (sebagai draf lokal). Lanjut?', { ok: 'Import' })) return;
+      setState(st, null); history.replaceState(null, '', location.pathname); toast('JSON berhasil diimpor', 'ok');
+    } catch (err) { toast('Gagal impor: ' + err.message, 'err'); }
+  };
+  rd.readAsText(f);
+});
+document.addEventListener('keydown', e => {
+  const tag = (e.target.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'textarea' || tag === 'select' || modalStack.length) return;
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
+  else if (mod && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) { e.preventDefault(); redo(); }
+  else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); cloudSave(false); }
+});
+window.addEventListener('beforeunload', e => { if (ui.cloudId && ui.dirty && canEdit()) { e.preventDefault(); e.returnValue = ''; } });
+
+/* =====================================================================
+   MODAL: editor aktivitas, kategori, rekap anggaran, kurs, kalender, kolom, pindah
+   ===================================================================== */
+const catOptions = sel => '<option value="">(tanpa kategori)</option>' +
+  state.categories.map(c => '<option value="' + esc(c.id) + '"' + (c.id === sel ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('');
+const DEP_LABEL = { FS: 'FS (selesai → mulai)', SS: 'SS (mulai → mulai)', FF: 'FF (selesai → selesai)', SF: 'SF (mulai → selesai)' };
+
+function openEditor(id, o) {
+  o = o || {};
+  const loc = locate(state.tree, id); if (!loc) return;
+  const orig = loc.node, s0 = S[id], ro = !canEdit(), isParent = orig.children.length > 0;
+  const d = JSON.parse(JSON.stringify(orig)); delete d.children;
+  if (!d.budget.custom) d.budget.custom = {};
+  const dis = ro ? 'disabled' : '';
+  const driven = () => !isParent && d.deps.length > 0 && !d.lock;
+  const effStart = () => {
+    if (isParent || driven()) return s0.start;
+    const dn = toDN(d.start); return isNaN(dn) ? s0.start : (d.calType === 'work' ? nextWork(dn) : dn);
+  };
+  const effEnd = () => isParent ? s0.end : calcEnd(effStart(), d.dur, d.calType);
+  const m = openModal((ro ? 'Detail aktivitas ' : 'Edit aktivitas ') + esc(s0.wbs), '', {
+    sticky: true,
+    buttons: ro ? [{ label: 'Tutup' }] : [{ label: 'Batal' }, { label: 'Simpan', cls: 'primary', onClick: save }]
+  });
+  const q = sel => m.body.querySelector(sel);
+
+  function phaseSum() { return d.phases ? d.phases.reduce((a, p) => a + Math.max(0, +p.days || 0), 0) : 0; }
+  function customItems() {
+    const mode = d.budget.mode, items = [];
+    if (mode === 'year' || mode === 'month') groupDays(effStart(), effEnd(), d.calType, mode).forEach((cnt, k) => items.push({ k, label: mode === 'year' ? k : periodLabel(k), cnt }));
+    else if (mode === 'cat' && d.phases) d.phases.forEach((p, i) => items.push({ k: String(i), label: catName(p.cat) + ' (' + p.days + ' hari)', cnt: Math.max(0, +p.days || 0) }));
+    return items;
+  }
+  function fillDefault() {
+    const items = customItems(), tot = items.reduce((a, i) => a + i.cnt, 0) || 1;
+    d.budget.custom = {};
+    items.forEach(i => { d.budget.custom[i.k] = +(i.cnt / tot * 100).toFixed(2); });
+  }
+  function fillEqual() { const items = customItems(); d.budget.custom = {}; items.forEach(i => { d.budget.custom[i.k] = +(100 / items.length).toFixed(2); }); }
+  function renderCustom() {
+    const box = q('#custBox'); if (!box) return;
+    const mode = d.budget.mode;
+    if (mode === 'pro') { box.innerHTML = '<div class="note">Anggaran dibagi rata pada setiap hari dalam durasi aktivitas.</div>'; return; }
+    const items = customItems(), c = d.budget.custom;
+    if (!items.length) { box.innerHTML = '<div class="note bad">Tambahkan minimal 2 fase kategori untuk distribusi per kategori.</div>'; return; }
+    const title = mode === 'year' ? 'Persentase per tahun' : mode === 'month' ? 'Persentase per bulan' : 'Persentase per fase kategori';
+    box.innerHTML = '<div class="note"><b>' + title + '</b> (dari total anggaran aktivitas ini). Dalam tiap periode/fase, dana dibagi rata sepanjang hari yang terhitung.</div>' +
+      '<div style="max-height:220px;overflow:auto;border:1px solid var(--border);border-radius:6px;padding:4px 8px">' +
+      items.map(i => '<div class="rowline" style="margin:2px 0"><span style="width:150px">' + esc(i.label) + '</span><input class="fi" type="number" step="any" min="0" style="width:100px" data-cust="' + esc(i.k) + '" value="' + (c[i.k] == null ? 0 : c[i.k]) + '" ' + dis + '> %</div>').join('') + '</div>' +
+      '<div class="rowline"><span id="custSum" class="note"></span><button class="btn sm" data-fill="def" ' + dis + '>Ikuti jumlah hari</button><button class="btn sm" data-fill="eq" ' + dis + '>Bagi sama rata</button></div>';
+    updCustSum();
+  }
+  function updCustSum() {
+    const el = q('#custSum'); if (!el) return;
+    const items = customItems(); let sum = 0; items.forEach(i => sum += +d.budget.custom[i.k] || 0);
+    const ok = Math.abs(sum - 100) < 0.01;
+    el.className = 'note' + (ok ? '' : ' bad'); el.style.flex = '1';
+    el.textContent = 'Jumlah: ' + (+sum.toFixed(2)) + '%' + (ok ? '' : ' (tidak 100%, akan dinormalisasi otomatis)');
+  }
+  function updEq() {
+    const el = q('#eq'); if (!el) return;
+    const b = d.budget, other = b.cur === 'IDR' ? 'USD' : 'IDR';
+    el.textContent = '≈ ' + fmtMoney(conv(+b.amount || 0, b.cur, other, state.settings.rate), other) + '  (kurs 1 USD = ' + fmtNum(state.settings.rate, 'IDR') + ' Rp)';
+  }
+  function updPhNote() {
+    const el = q('#phNote'); if (!el || !d.phases) return;
+    const sum = phaseSum(), ok = sum === d.dur;
+    el.className = 'note' + (ok ? '' : ' bad');
+    el.textContent = 'Total fase ' + sum + ' hari dari durasi ' + d.dur + ' hari' + (ok ? '' : ' (akan diskalakan proporsional ke durasi)');
+  }
+  function syncDates() {
+    const st = q('[data-k=start]'), en = q('[data-k=end]'), du = q('[data-k=dur]');
+    if (st && !st.disabled) { /* tidak diubah saat user mengetik */ }
+    if (en && document.activeElement !== en) en.value = fromDN(effEnd());
+    if (du && document.activeElement !== du) du.value = d.dur;
+    if (st && document.activeElement !== st && !isParent) st.value = fromDN(effStart());
+  }
+  function depSearch() {
+    const box = q('#depRes'); if (!box) return;
+    const qq = (q('#depQ').value || '').trim().toLowerCase(), byId = idMap(state), exist = new Set(d.deps.map(x => x.id)), out = [];
+    walk(state.tree, n => {
+      if (n.id === id || exist.has(n.id)) return;
+      const label = S[n.id].wbs + ' ' + n.name;
+      if (qq && !label.toLowerCase().includes(qq)) return;
+      if (reaches(byId, n.id, id)) return;
+      out.push({ n, s: S[n.id] });
+    });
+    box.innerHTML = out.length ? '<div class="res">' + out.slice(0, 40).map(r => '<button data-add-dep="' + r.n.id + '"><b>' + esc(r.s.wbs) + '</b> ' + esc(r.n.name) + ' <span class="muted">(' + fmtD(r.s.start) + ' - ' + fmtD(r.s.end) + ')</span></button>').join('') + '</div>' : '<div class="note">Tidak ada aktivitas yang cocok (aktivitas yang akan membentuk siklus tidak ditampilkan).</div>';
+  }
+
+  function draw() {
+    const sc = m.body.scrollTop, st = effStart(), en = effEnd(), drv = driven();
+    let h = '<div class="fgrid"><label class="f" style="grid-column:1/-1">Nama aktivitas<input data-k="name" value="' + esc(d.name) + '" ' + dis + '></label>' +
+      '<label class="f">PIC<input data-k="pic" value="' + esc(d.pic) + '" ' + dis + '></label><label class="f">ID (WBS)<input value="' + esc(s0.wbs) + '" disabled></label></div>';
+    h += '<div class="sec">Jadwal</div>';
+    if (isParent) {
+      h += '<div class="note">Aktivitas induk: tanggal dan durasi mengikuti sub-aktivitasnya.<br><b>' + fmtD(s0.start) + '</b> s/d <b>' + fmtD(s0.end) + '</b> (' + s0.dur + (s0.ct === 'cal' ? ' hari kalender' : ' hari kerja') + ')</div>' +
+        '<div class="fgrid"><label class="f">Tipe hari (untuk hitungan durasi induk)<select data-k="calType" ' + dis + '><option value="work"' + (d.calType === 'work' ? ' selected' : '') + '>Hari kerja</option><option value="cal"' + (d.calType === 'cal' ? ' selected' : '') + '>Hari kalender</option></select></label></div>';
+    } else {
+      h += '<div class="fgrid"><label class="f">Tipe hari<select data-k="calType" ' + dis + '><option value="work"' + (d.calType === 'work' ? ' selected' : '') + '>Hari kerja</option><option value="cal"' + (d.calType === 'cal' ? ' selected' : '') + '>Hari kalender</option></select></label>' +
+        '<label class="f">Durasi (hari)<input type="number" min="0" step="1" data-k="dur" value="' + d.dur + '" ' + dis + '></label>' +
+        '<label class="f">Mulai' + (drv ? ' (mengikuti dependensi)' : '') + '<input type="date" data-k="start" value="' + fromDN(st) + '" ' + (drv || ro ? 'disabled' : '') + '></label>' +
+        '<label class="f">Selesai<input type="date" data-k="end" value="' + fromDN(en) + '" ' + dis + '></label></div>' +
+        '<div class="note">Durasi 0 = milestone. Hari kerja mengikuti pengaturan Kalender (akhir pekan dan hari libur dilewati).</div>';
+      if (d.deps.length) h += '<label class="rowline"><input type="checkbox" data-k="lock" ' + (d.lock ? 'checked' : '') + ' ' + dis + '> Kunci tanggal mulai (abaikan dependensi)</label>';
+    }
+    h += '<div class="sec">Kategori kegiatan (warna Gantt)</div>';
+    if (d.phases && !isParent) {
+      h += '<div class="note">Satu bar menerus dengan beberapa warna sesuai urutan fase.</div>';
+      d.phases.forEach((p, i) => {
+        h += '<div class="rowline"><span class="sw" style="background:' + catColor(p.cat) + ';width:14px;height:14px"></span><select class="fi grow" data-ph-cat="' + i + '" ' + dis + '>' + catOptions(p.cat) + '</select>' +
+          '<input class="fi" type="number" min="0" step="1" style="width:90px" data-ph-days="' + i + '" value="' + p.days + '" ' + dis + '><span class="muted">hari</span><button class="btn sm danger" data-rm-ph="' + i + '" ' + dis + '>✕</button></div>';
+      });
+      h += '<div class="rowline"><button class="btn sm" data-add-ph ' + dis + '>+ Fase</button><button class="btn sm" data-no-ph ' + dis + '>Jadikan 1 kategori</button><span id="phNote" class="note"></span></div>';
+    } else {
+      h += '<div class="rowline"><select class="fi grow" data-k="cat" ' + dis + '>' + catOptions(d.cat) + '</select>' +
+        (!isParent ? '<button class="btn sm" data-split ' + dis + '>Pecah jadi beberapa fase…</button>' : '') + '</div>';
+    }
+    h += '<div class="sec">Anggaran</div><div class="fgrid">' +
+      '<label class="f">Nilai<input type="number" min="0" step="any" data-k="amount" value="' + (d.budget.amount || 0) + '" ' + dis + '></label>' +
+      '<label class="f">Mata uang<select data-k="bcur" ' + dis + '><option value="IDR"' + (d.budget.cur === 'IDR' ? ' selected' : '') + '>IDR (Rp)</option><option value="USD"' + (d.budget.cur === 'USD' ? ' selected' : '') + '>USD (US$)</option></select></label>' +
+      '<label class="f">Distribusi anggaran<select data-k="bmode" ' + dis + '>' +
+      '<option value="pro"' + (d.budget.mode === 'pro' ? ' selected' : '') + '>Pro-rata sepanjang durasi</option>' +
+      '<option value="year"' + (d.budget.mode === 'year' ? ' selected' : '') + '>Custom per tahun</option>' +
+      '<option value="month"' + (d.budget.mode === 'month' ? ' selected' : '') + '>Custom per bulan</option>' +
+      '<option value="cat"' + (d.budget.mode === 'cat' ? ' selected' : '') + (d.phases && !isParent ? '' : ' disabled') + '>Custom per kategori (fase)</option></select></label></div>' +
+      '<div class="note" id="eq"></div><div id="custBox"></div>';
+    if (isParent) h += '<div class="note">Anggaran induk di sini adalah biaya langsung induk itu sendiri. Total gabungan dengan sub-aktivitas: <b>' + fmtMoney(s0.total, dispCur()) + '</b>.</div>';
+    if (!isParent) {
+      h += '<div class="sec">Dependensi (predecessor)</div>';
+      d.deps.forEach((dp, i) => {
+        const p = S[dp.id], pn = locate(state.tree, dp.id);
+        h += '<div class="rowline"><span class="grow"><b>' + esc(p.wbs) + '</b> ' + esc(pn.node.name) + '</span>' +
+          '<select class="fi" data-dp-type="' + i + '" ' + dis + '>' + ['FS', 'SS', 'FF', 'SF'].map(t => '<option value="' + t + '"' + (dp.type === t ? ' selected' : '') + '>' + DEP_LABEL[t] + '</option>').join('') + '</select>' +
+          '<label class="muted">lag <input class="fi" type="number" step="1" style="width:70px" data-dp-lag="' + i + '" value="' + dp.lag + '" ' + dis + '></label><button class="btn sm danger" data-rm-dp="' + i + '" ' + dis + '>✕</button></div>';
+      });
+      h += '<div class="rowline"><input class="fi grow" id="depQ" placeholder="Cari aktivitas (ID atau nama) untuk dijadikan predecessor…" ' + dis + '></div><div id="depRes"></div>' +
+        '<div class="note">Lag dalam hari (boleh negatif) mengikuti tipe hari aktivitas ini.</div>';
+    }
+    h += '<div class="sec">Catatan</div><label class="f"><textarea rows="3" data-k="notes" ' + dis + '>' + esc(d.notes) + '</textarea></label>';
+    m.body.innerHTML = h;
+    renderCustom(); updEq(); updPhNote();
+    m.body.scrollTop = sc;
+  }
+
+  /* ---- input langsung ---- */
+  m.body.addEventListener('input', e => {
+    const t = e.target, k = t.dataset.k;
+    if (k === 'name' || k === 'pic' || k === 'notes') { d[k] = t.value; return; }
+    if (k === 'dur') { d.dur = Math.max(0, Math.round(+t.value || 0)); syncDates(); updPhNote(); return; }
+    if (k === 'start') { if (!isNaN(toDN(t.value))) { d.start = t.value; syncDates(); } return; }
+    if (k === 'end') {
+      const dn = toDN(t.value), st = effStart();
+      if (!isNaN(dn) && dn >= st) { d.dur = d.calType === 'cal' ? dn - st + 1 : countDays(st, dn, 'work'); syncDates(); updPhNote(); }
+      return;
+    }
+    if (k === 'amount') { d.budget.amount = Math.max(0, +t.value || 0); updEq(); return; }
+    if (t.dataset.cust != null) { d.budget.custom[t.dataset.cust] = +t.value || 0; updCustSum(); return; }
+    if (t.dataset.phDays != null) { d.phases[+t.dataset.phDays].days = Math.max(0, +t.value || 0); updPhNote(); renderCustomKeepFocus(); return; }
+    if (t.dataset.dpLag != null) { d.deps[+t.dataset.dpLag].lag = Math.round(+t.value || 0); return; }
+    if (t.id === 'depQ') depSearch();
+  });
+  function renderCustomKeepFocus() { if (d.budget.mode === 'cat') renderCustom(); }
+  m.body.addEventListener('focusin', e => { if (e.target.id === 'depQ') depSearch(); });
+  m.body.addEventListener('change', e => {
+    const t = e.target, k = t.dataset.k;
+    if (k === 'calType') { d.calType = t.value; draw(); return; }
+    if (k === 'lock') { d.lock = t.checked; if (d.lock) d.start = fromDN(s0.start); draw(); return; }
+    if (k === 'cat') { d.cat = t.value || null; return; }
+    if (k === 'bcur') { d.budget.cur = t.value; updEq(); return; }
+    if (k === 'bmode') {
+      d.budget.mode = t.value;
+      if (t.value !== 'pro') { const keys = customItems().map(i => i.k); if (!keys.some(x => d.budget.custom[x] != null)) fillDefault(); }
+      renderCustom(); return;
+    }
+    if (k === 'dur' || k === 'start' || k === 'end') { renderCustom(); updPhNote(); return; }
+    if (t.dataset.phCat != null) { d.phases[+t.dataset.phCat].cat = t.value || null; draw(); return; }
+    if (t.dataset.dpType != null) { d.deps[+t.dataset.dpType].type = t.value; return; }
+  });
+  m.body.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const ds = b.dataset;
+    if (ds.split != null) {
+      const other = state.categories.find(c => c.id !== d.cat) || { id: null };
+      const a = Math.max(1, Math.ceil(d.dur / 2));
+      d.phases = [{ cat: d.cat, days: a }, { cat: other.id, days: Math.max(1, d.dur - a) }]; draw();
+    } else if (ds.addPh != null) {
+      d.phases.push({ cat: (state.categories[d.phases.length % state.categories.length] || {}).id || null, days: 1 }); draw();
+    } else if (ds.noPh != null) {
+      d.cat = d.phases[0].cat; d.phases = null; if (d.budget.mode === 'cat') d.budget.mode = 'pro'; draw();
+    } else if (ds.rmPh != null) {
+      d.phases.splice(+ds.rmPh, 1);
+      if (d.phases.length < 2) { d.cat = d.phases[0] ? d.phases[0].cat : d.cat; d.phases = null; if (d.budget.mode === 'cat') d.budget.mode = 'pro'; }
+      draw();
+    } else if (ds.rmDp != null) { d.deps.splice(+ds.rmDp, 1); draw(); }
+    else if (ds.addDep) { d.deps.push({ id: ds.addDep, type: 'FS', lag: 0 }); draw(); const qd = q('#depQ'); if (qd) qd.focus(); }
+    else if (ds.fill) { ds.fill === 'def' ? fillDefault() : fillEqual(); renderCustom(); }
+  });
+
+  function save() {
+    d.name = (d.name || '').trim() || 'Tanpa nama';
+    if (d.phases) d.phases = d.phases.map(p => ({ cat: p.cat || null, days: Math.max(0, +p.days || 0) }));
+    if (d.phases && phaseSum() <= 0) { toast('Durasi fase harus lebih dari 0', 'warn'); return false; }
+    if (d.budget.mode === 'cat' && !d.phases) d.budget.mode = 'pro';
+    if (!isParent && isNaN(toDN(d.start))) { toast('Tanggal mulai tidak valid', 'warn'); return false; }
+    return mutate(() => {
+      const n = locate(state.tree, id).node;
+      n.name = d.name; n.pic = d.pic; n.notes = d.notes; n.calType = d.calType;
+      n.budget = { amount: Math.max(0, +d.budget.amount || 0), cur: d.budget.cur, mode: d.budget.mode, custom: d.budget.custom };
+      if (!isParent) { n.dur = d.dur; n.start = d.start; n.lock = d.lock; n.deps = d.deps; n.phases = d.phases; n.cat = d.phases ? d.phases[0].cat : d.cat; }
+      else n.cat = d.cat;
+    }) !== false;
+  }
+  draw();
+  if (o.sec) {
+    const target = { budget: '.sec:nth-of-type(4)', deps: '#depQ', cat: '.sec:nth-of-type(3)' }[o.sec];
+    const el = target && q(target); if (el) el.scrollIntoView({ block: 'start' });
+  }
+  if (!o.sec && !ro) { const nm = q('[data-k=name]'); if (nm) { nm.focus(); nm.select(); } }
+}
+
+/* ---------- kategori & warna ---------- */
+function openCategories() {
+  const cats = JSON.parse(JSON.stringify(state.categories));
+  const PAL = ['#ef4444', '#14b8a6', '#a855f7', '#eab308', '#0ea5e9', '#f97316', '#84cc16', '#6366f1'];
+  const m = openModal('Kategori & warna Gantt', '', {
+    sticky: true,
+    buttons: [{ label: 'Batal' }, { label: 'Simpan', cls: 'primary', onClick() { cats.forEach(c => { c.name = c.name.trim() || 'Kategori'; }); mutate(() => { state.categories = cats; }); } }]
+  });
+  function draw() {
+    m.body.innerHTML = '<div class="note">Warna kategori dipakai untuk bar Gantt. Menghapus kategori mengosongkan kategori pada aktivitas yang memakainya.</div>' +
+      cats.map((c, i) => '<div class="catrow"><input type="color" data-c="' + i + '" value="' + c.color + '"><input type="text" class="fi" data-n="' + i + '" value="' + esc(c.name) + '"><button class="btn sm danger" data-del="' + i + '"' + (cats.length < 2 ? ' disabled' : '') + '>Hapus</button></div>').join('') +
+      '<div class="rowline"><button class="btn sm" data-add>+ Kategori</button><button class="btn sm" data-reset>Kembalikan default</button></div>';
+  }
+  m.body.addEventListener('input', e => {
+    const t = e.target;
+    if (t.dataset.c != null) cats[+t.dataset.c].color = t.value;
+    else if (t.dataset.n != null) cats[+t.dataset.n].name = t.value;
+  });
+  m.body.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.del != null) { cats.splice(+b.dataset.del, 1); draw(); }
+    else if (b.dataset.add != null) { cats.push({ id: uid(), name: 'Kategori baru', color: PAL[cats.length % PAL.length] }); draw(); }
+    else if (b.dataset.reset != null) { cats.length = 0; defaultCategories().forEach(c => cats.push(c)); draw(); }
+  });
+  draw();
+}
+
+/* ---------- rekap anggaran ---------- */
+function openRecap() {
+  let period = 'year', unit = dispCur() === 'IDR' ? 'm' : 'full';
+  const m = openModal('Rekap Anggaran', '', { cls: 'wide', buttons: [{ label: 'Tutup' }] });
+  function draw() {
+    const cur = dispCur(), other = cur === 'IDR' ? 'USD' : 'IDR', al = buildAlloc(state, S);
+    const total = al.reduce((a, r) => a + r.amt, 0);
+    const pTop = pivot(al, r => r.top, period), pCat = pivot(al, r => r.cat || '_', period), periods = pTop.periods;
+    const colTot = periods.map(p => al.reduce((a, r) => a + (pkey(r.dn, period) === p ? r.amt : 0), 0));
+    const sw = c => '<span class="sw" style="background:' + c + '"></span>';
+    const table = (head, defs, pv) => {
+      let h = '<div class="tscroll"><table class="tbl"><thead><tr><th>' + head + '</th>' + periods.map(p => '<th>' + esc(periodLabel(p)) + '</th>').join('') + '<th>Total</th></tr></thead><tbody>';
+      defs.forEach(r => {
+        const o = pv.map.get(r.key); if (!o) return;
+        h += '<tr><td>' + r.label + '</td>' + periods.map(p => '<td>' + (o.by[p] ? fmtNum(o.by[p], cur, unit) : '-') + '</td>').join('') + '<td><b>' + fmtNum(o.total, cur, unit) + '</b></td></tr>';
+      });
+      h += '<tr class="tot"><td>Total</td>' + colTot.map(v => '<td>' + (v ? fmtNum(v, cur, unit) : '-') + '</td>').join('') + '<td>' + fmtNum(total, cur, unit) + '</td></tr></tbody></table></div>';
+      return h;
+    };
+    const topDefs = state.tree.map(n => ({ key: n.id, label: '<b>' + esc(S[n.id].wbs) + '</b> ' + esc(n.name) }));
+    const catDefs = state.categories.map(c => ({ key: c.id, label: sw(c.color) + esc(c.name) })).concat([{ key: '_', label: sw('#94a3b8') + 'Tanpa kategori' }]);
+    const max = Math.max(1, ...colTot);
+    const chart = periods.map((p, i) => {
+      const segs = catDefs.map(cd => { const v = ((pCat.map.get(cd.key) || { by: {} }).by[p]) || 0; if (!v) return ''; const col = cd.key === '_' ? '#94a3b8' : catColor(cd.key); return '<div style="height:' + (v / max * 100) + '%;background:' + col + '" title="' + esc(cd.key === '_' ? 'Tanpa kategori' : catName(cd.key)) + ': ' + fmtMoney(v, cur, unit) + '"></div>'; }).join('');
+      return '<div class="col" title="' + esc(periodLabel(p)) + ': ' + fmtMoney(colTot[i], cur) + '"><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;min-height:0">' + segs + '</div><div class="lbl">' + esc(periodLabel(p)) + '</div></div>';
+    }).join('');
+    const withBudget = al.length ? new Set(al.map(r => r.id)).size : 0;
+    m.body.innerHTML =
+      '<div class="rowline"><span class="muted">Periode</span><span class="seg" data-g="period"><button data-v="year" class="' + (period === 'year' ? 'on' : '') + '">Per tahun</button><button data-v="month" class="' + (period === 'month' ? 'on' : '') + '">Per bulan</button></span>' +
+      '<span class="muted" style="margin-left:10px">Satuan</span><span class="seg" data-g="unit">' + [['full', 'Penuh'], ['k', 'Ribuan'], ['m', 'Jutaan'], ['b', 'Miliar']].map(u => '<button data-v="' + u[0] + '" class="' + (unit === u[0] ? 'on' : '') + '">' + u[1] + '</button>').join('') + '</span></div>' +
+      '<div class="cards"><div class="card"><span class="muted">Total anggaran (' + cur + ')</span><b>' + fmtMoney(total, cur) + '</b><span class="muted">≈ ' + fmtMoney(conv(total, cur, other, state.settings.rate), other) + '</span></div>' +
+      '<div class="card"><span class="muted">Aktivitas dengan anggaran</span><b>' + withBudget + '</b><span class="muted">dari ' + Object.keys(S).length + ' aktivitas</span></div>' +
+      '<div class="card"><span class="muted">Kurs</span><b>1 USD = ' + fmtNum(state.settings.rate, 'IDR') + ' Rp</b></div></div>' +
+      (al.length ? '<div class="sec">Grafik per ' + (period === 'year' ? 'tahun' : 'bulan') + ' (menurut kategori)</div><div class="chart">' + chart + '</div>' +
+        '<div class="legend">' + catDefs.map(c => '<span>' + c.label + '</span>').join('') + '</div>' +
+        '<div class="sec">Per aktivitas utama</div>' + table('Aktivitas utama', topDefs, pTop) +
+        '<div class="sec">Per kategori kegiatan</div>' + table('Kategori', catDefs, pCat)
+        : '<div class="empty">Belum ada anggaran. Isi anggaran pada aktivitas lewat tombol Edit.</div>');
+  }
+  m.body.addEventListener('click', e => {
+    const b = e.target.closest('button[data-v]'); if (!b) return;
+    const g = b.parentElement.dataset.g;
+    if (g === 'period') period = b.dataset.v; else unit = b.dataset.v;
+    draw();
+  });
+  draw();
+}
+
+/* ---------- kurs ---------- */
+function openRate() {
+  let rate = +state.settings.rate || 16000, cur = state.settings.currency;
+  const round6 = x => Math.round(x * 1e6) / 1e6;
+  const m = openModal('Kurs & mata uang anggaran', '', {
+    cls: 'narrow', sticky: true,
+    buttons: [{ label: 'Batal' }, { label: 'Terapkan', cls: 'primary', onClick() { if (!(rate > 0)) { toast('Kurs harus lebih dari 0', 'warn'); return false; } mutate(() => { state.settings.rate = rate; state.settings.currency = cur; }); } }]
+  });
+  m.body.innerHTML =
+    '<div class="note">Anggaran tiap aktivitas tetap tersimpan dalam mata uang aslinya. Tampilan grid, rekap, dan export otomatis dikonversi memakai kurs ini.</div>' +
+    '<div class="sec">Tampilkan dalam</div><div class="seg" id="rCur"><button data-v="IDR">IDR (Rp)</button><button data-v="USD">USD (US$)</button></div>' +
+    '<div class="sec">Kurs</div>' +
+    '<div class="rowline">1 USD = <input class="fi" id="rUsd" type="number" step="any" min="0" style="width:130px"> Rp</div>' +
+    '<div class="rowline">1 Rp = <input class="fi" id="rIdr" type="number" step="any" min="0" style="width:150px"> USD</div>' +
+    '<div class="sec">Konversi permanen</div><div class="note">Mengubah nilai dan mata uang asli semua aktivitas sekaligus (bisa di-undo).</div>' +
+    '<div class="rowline"><button class="btn sm" data-all="IDR">Ubah semua ke IDR</button><button class="btn sm" data-all="USD">Ubah semua ke USD</button></div>';
+  const u = m.body.querySelector('#rUsd'), i = m.body.querySelector('#rIdr');
+  const paint = () => { m.body.querySelectorAll('#rCur button').forEach(b => b.classList.toggle('on', b.dataset.v === cur)); };
+  u.value = rate; i.value = round6(1 / rate); paint();
+  u.addEventListener('input', () => { rate = +u.value; if (rate > 0) i.value = round6(1 / rate); });
+  i.addEventListener('input', () => { const v = +i.value; if (v > 0) { rate = Math.round(1 / v * 100) / 100; u.value = rate; } });
+  m.body.addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.parentElement.id === 'rCur') { cur = b.dataset.v; paint(); }
+    else if (b.dataset.all) {
+      if (!(rate > 0)) { toast('Kurs harus lebih dari 0', 'warn'); return; }
+      const to = b.dataset.all;
+      if (!await confirmBox('Ubah semua anggaran aktivitas ke ' + to + ' memakai kurs 1 USD = ' + fmtNum(rate, 'IDR') + ' Rp?', { ok: 'Ubah semua' })) return;
+      mutate(() => { state.settings.rate = rate; state.settings.currency = to; walk(state.tree, n => { n.budget.amount = +conv(n.budget.amount, n.budget.cur, to, rate).toFixed(to === 'USD' ? 2 : 0); n.budget.cur = to; }); });
+      m.close();
+    }
+  });
+}
+
+/* ---------- kalender kerja ---------- */
+function openSettings() {
+  const wk = new Set(state.settings.workWeek), names = [['Senin', 1], ['Selasa', 2], ['Rabu', 3], ['Kamis', 4], ['Jumat', 5], ['Sabtu', 6], ['Minggu', 0]];
+  const m = openModal('Kalender kerja', '', {
+    cls: 'narrow', sticky: true,
+    buttons: [{ label: 'Batal' }, {
+      label: 'Simpan', cls: 'primary', onClick() {
+        const days = [...m.body.querySelectorAll('[data-wd]')].filter(c => c.checked).map(c => +c.dataset.wd);
+        if (!days.length) { toast('Pilih minimal satu hari kerja', 'warn'); return false; }
+        const lines = m.body.querySelector('#hol').value.split(/[\s,;]+/).map(x => x.trim()).filter(Boolean);
+        const bad = lines.filter(x => isNaN(toDN(x)));
+        if (bad.length) { toast('Format tanggal libur tidak valid: ' + bad[0] + ' (pakai YYYY-MM-DD)', 'warn'); return false; }
+        const hol = [...new Set(lines.map(x => x.slice(0, 10)))].sort();
+        mutate(() => { state.settings.workWeek = days; state.settings.holidays = hol; });
+      }
+    }]
+  });
+  m.body.innerHTML = '<div class="sec">Hari kerja</div><div class="tags">' + names.map(n => '<label><input type="checkbox" data-wd="' + n[1] + '" ' + (wk.has(n[1]) ? 'checked' : '') + '> ' + n[0] + '</label>').join('') + '</div>' +
+    '<div class="sec">Hari libur (dilewati oleh durasi hari kerja)</div><label class="f">Satu tanggal per baris, format YYYY-MM-DD<textarea id="hol" rows="8" placeholder="2027-01-01&#10;2027-03-11">' + esc(state.settings.holidays.join('\n')) + '</textarea></label>';
+}
+
+/* ---------- kolom ---------- */
+function openCols() {
+  const m = openModal('Kolom yang ditampilkan', '', { cls: 'narrow', buttons: [{ label: 'Tutup' }] });
+  m.body.innerHTML = '<div class="note">Berguna di layar kecil. Kolom ID, Aktivitas, Durasi, dan Mulai selalu tampil.</div><div style="display:grid;gap:6px">' +
+    COLS.filter(c => c.opt).map(c => '<label><input type="checkbox" data-col="' + c.k + '" ' + (colOn(c) ? 'checked' : '') + '> ' + c.t + '</label>').join('') + '</div>';
+  m.body.addEventListener('change', e => {
+    const k = e.target.dataset.col; if (!k) return;
+    ui.hidden = ui.hidden.filter(x => x !== k); if (!e.target.checked) ui.hidden.push(k);
+    savePrefs(); renderGrid();
+  });
+}
+
+/* ---------- pindahkan ke ---------- */
+function openMoveTo(id) {
+  const l = locate(state.tree, id); if (!l) return;
+  const bad = subtreeIds(l.node); let opts = '<option value="">(Level utama / root)</option>';
+  walk(state.tree, (n, p, lv) => { if (!bad.has(n.id)) opts += '<option value="' + n.id + '"' + (l.parent && l.parent.id === n.id ? ' selected' : '') + '>' + '— '.repeat(lv) + esc(S[n.id].wbs + ' ' + n.name) + '</option>'; });
+  openModal('Pindahkan "' + esc(l.node.name) + '"', '<label class="f">Jadikan sub-aktivitas dari<select id="mvSel" class="fi">' + opts + '</select></label><div class="note">Akan ditempatkan di urutan paling akhir pada induk tujuan.</div>', {
+    cls: 'narrow', sticky: true,
+    buttons: [{ label: 'Batal' }, { label: 'Pindahkan', cls: 'primary', onClick(m) { const v = m.body.querySelector('#mvSel').value || null; return mutate(() => moveToParent(id, v)) !== false; } }]
+  });
+}
+
+/* =====================================================================
+   EXPORT: JSON, Excel, PDF
+   ===================================================================== */
+const fileBase = () => ((state.meta.name || 'jadwal').replace(/[^\p{L}\p{N} ._-]+/gu, '').trim().replace(/\s+/g, '_').slice(0, 80)) || 'jadwal';
+function downloadBlob(blob, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 800);
+}
+function exportObj() { return { app: 'project-scheduler', version: 1, exportedAt: new Date().toISOString(), state }; }
+function exportJSON() {
+  downloadBlob(new Blob([JSON.stringify(exportObj(), null, 2)], { type: 'application/json' }), fileBase() + '.json');
+  toast('JSON diunduh', 'ok');
+}
+function orderedAll() { const out = []; walk(state.tree, (n, p, lv) => out.push({ n, s: S[n.id], lv })); return out; }
+
+/* ---------- Excel ---------- */
+function recapAoa(period, kind) {
+  const al = buildAlloc(state, S);
+  const pv = pivot(al, kind === 'top' ? r => r.top : r => r.cat || '_', period);
+  const defs = kind === 'top' ? state.tree.map(n => ({ key: n.id, label: S[n.id].wbs + ' ' + n.name })) :
+    state.categories.map(c => ({ key: c.id, label: c.name })).concat([{ key: '_', label: 'Tanpa kategori' }]);
+  const a = [[kind === 'top' ? 'Aktivitas utama' : 'Kategori'].concat(pv.periods.map(periodLabel), ['Total'])];
+  defs.forEach(d => { const o = pv.map.get(d.key); if (o) a.push([d.label].concat(pv.periods.map(p => Math.round((o.by[p] || 0) * 100) / 100), [Math.round(o.total * 100) / 100])); });
+  const tot = pv.periods.map(p => al.reduce((x, r) => x + (pkey(r.dn, period) === p ? r.amt : 0), 0));
+  a.push(['Total'].concat(tot.map(v => Math.round(v * 100) / 100), [Math.round(al.reduce((x, r) => x + r.amt, 0) * 100) / 100]));
+  return a;
+}
+function exportXLSX() {
+  if (!window.XLSX) { toast('Library Excel belum termuat (cek koneksi internet)', 'err'); return; }
+  const cur = dispCur(), wb = XLSX.utils.book_new();
+  const ser = dn => ({ t: 'n', v: dn + 25569, z: 'dd-mmm-yyyy' });
+  const aoa = [['ID', 'Aktivitas', 'Level', 'Tipe hari', 'Durasi (hari)', 'Mulai', 'Selesai', 'PIC', 'Kategori', 'Anggaran asli', 'Mata uang asli', 'Anggaran (' + cur + ')', 'Total termasuk sub (' + cur + ')', 'Dependensi', 'Catatan']];
+  orderedAll().forEach(({ n, s, lv }) => {
+    aoa.push([s.wbs, '  '.repeat(lv) + n.name, lv + 1, s.ct === 'cal' ? 'Kalender' : 'Kerja', s.dur, ser(s.start), ser(s.end), n.pic,
+      n.phases ? n.phases.map(p => catName(p.cat)).join(' + ') : (n.cat ? catName(n.cat) : ''),
+      n.budget.amount, n.budget.cur, Math.round(s.own * 100) / 100, Math.round(s.total * 100) / 100, depText(n), n.notes]);
+  });
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws['!cols'] = [8, 42, 7, 10, 12, 13, 13, 16, 24, 18, 10, 20, 22, 18, 30].map(w => ({ wch: w }));
+  for (let r = 1; r < aoa.length; r++) ['J', 'L', 'M'].forEach(c => { const cell = ws[c + (r + 1)]; if (cell && typeof cell.v === 'number') cell.z = '#,##0.##'; });
+  XLSX.utils.book_append_sheet(wb, ws, 'Jadwal');
+  [['Rekap Tahunan Aktivitas', 'year', 'top'], ['Rekap Tahunan Kategori', 'year', 'cat'], ['Rekap Bulanan Aktivitas', 'month', 'top'], ['Rekap Bulanan Kategori', 'month', 'cat']].forEach(([name, per, kind]) => {
+    const a = recapAoa(per, kind), w2 = XLSX.utils.aoa_to_sheet(a);
+    w2['!cols'] = [{ wch: 38 }].concat(a[0].slice(1).map(() => ({ wch: 18 })));
+    Object.keys(w2).forEach(k => { if (k[0] !== '!' && typeof w2[k].v === 'number') w2[k].z = '#,##0.##'; });
+    XLSX.utils.book_append_sheet(wb, w2, name);
+  });
+  const info = [['Skenario', state.meta.name], ['Mata uang tampilan', cur], ['Kurs', '1 USD = ' + state.settings.rate + ' Rp'], ['Diekspor', new Date().toLocaleString('id-ID')]];
+  const wi = XLSX.utils.aoa_to_sheet(info); wi['!cols'] = [{ wch: 22 }, { wch: 40 }];
+  XLSX.utils.book_append_sheet(wb, wi, 'Info');
+  XLSX.writeFile(wb, fileBase() + '.xlsx');
+  toast('Excel diunduh', 'ok');
+}
+
+/* ---------- PDF (vektor, A3 landscape) ---------- */
+const hex2rgb = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+const pdfSafe = t => String(t == null ? '' : t).replace(/[^\x20-\xFF]/g, '?');
+function pdfClip(doc, txt, w) {
+  txt = pdfSafe(txt); if (doc.getTextWidth(txt) <= w) return txt;
+  let t = txt; while (t.length > 1 && doc.getTextWidth(t + '...') > w) t = t.slice(0, -1);
+  return t + '...';
+}
+function exportPDF() {
+  if (!window.jspdf) { toast('Library PDF belum termuat (cek koneksi internet)', 'err'); return; }
+  const all = orderedAll(); if (!all.length) { toast('Belum ada aktivitas untuk di-export', 'warn'); return; }
+  const { jsPDF } = window.jspdf, doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a3' });
+  const PW = 420, PH = 297, M = 10, cur = dispCur();
+  const cols = [{ t: 'ID', w: 13 }, { t: 'Aktivitas', w: 68 }, { t: 'Durasi', w: 17 }, { t: 'Mulai', w: 21 }, { t: 'Selesai', w: 21 }, { t: 'PIC', w: 22 }, { t: 'Anggaran (' + cur + ')', w: 32, r: true }];
+  const tblW = cols.reduce((a, c) => a + c.w, 0), gx = M + tblW + 3, gw = PW - M - gx;
+  let lo = Infinity, hi = -Infinity; all.forEach(({ s }) => { lo = Math.min(lo, s.start); hi = Math.max(hi, s.end); });
+  const span = hi - lo + 1, unit = span > 1800 ? 'Q' : span > 120 ? 'M' : 'W';
+  const [mn, mx] = alignRange(unit, lo, hi), ppd = gw / (mx - mn), X = dn => gx + (dn - mn) * ppd;
+  const tk = buildTicks(unit, mn, mx);
+  const RHm = 6, top0 = 30, hh = 11, y0 = top0 + hh, perPage = Math.floor((PH - y0 - 16) / RHm);
+  const pages = []; for (let i = 0; i < all.length; i += perPage) pages.push(all.slice(i, i + perPage));
+  const t0 = todayDN();
+
+  pages.forEach((pg, pi) => {
+    if (pi > 0) doc.addPage();
+    doc.setTextColor(30); doc.setFont('helvetica', 'bold'); doc.setFontSize(16); doc.text(pdfSafe(state.meta.name), M, 13);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(100);
+    doc.text(pdfSafe('Periode ' + fmtD(lo) + ' s/d ' + fmtD(hi) + '  |  Anggaran dalam ' + cur + '  |  Kurs 1 USD = ' + fmtNum(state.settings.rate, 'IDR') + ' Rp  |  Dicetak ' + fmtD(t0)), M, 19);
+    // header
+    doc.setFillColor(232, 235, 241); doc.rect(M, top0, PW - 2 * M, hh, 'F');
+    doc.setTextColor(60); doc.setFont('helvetica', 'bold'); doc.setFontSize(8);
+    let cx = M; cols.forEach(c => { doc.text(pdfSafe(c.t), c.r ? cx + c.w - 1.5 : cx + 1.5, top0 + 7, c.r ? { align: 'right' } : undefined); cx += c.w; });
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setDrawColor(190);
+    tk.top.forEach(c => { const x = X(c.from), w = (c.to - c.from) * ppd; doc.rect(x, top0, w, hh / 2); if (doc.getTextWidth(c.label) < w - 1) doc.text(pdfSafe(c.label), x + 1, top0 + 3.6); });
+    tk.bottom.forEach(c => { const x = X(c.from), w = (c.to - c.from) * ppd; doc.rect(x, top0 + hh / 2, w, hh / 2); if (doc.getTextWidth(c.label) < w - 0.8) doc.text(pdfSafe(c.label), x + w / 2, top0 + hh / 2 + 3.6, { align: 'center' }); });
+    // garis vertikal
+    doc.setDrawColor(228); doc.setLineWidth(0.1);
+    tk.bottom.forEach(c => doc.line(X(c.from), y0, X(c.from), y0 + pg.length * RHm));
+    doc.setDrawColor(210); doc.line(M, y0, PW - M, y0);
+    const idxOf = {};
+    pg.forEach(({ n, s, lv }, i) => {
+      const y = y0 + i * RHm; idxOf[n.id] = i;
+      if (s.parent) { doc.setFillColor(243, 245, 249); doc.rect(M, y, PW - 2 * M, RHm, 'F'); }
+      doc.setDrawColor(222); doc.line(M, y + RHm, PW - M, y + RHm);
+      doc.setFontSize(7.5); doc.setFont('helvetica', s.parent ? 'bold' : 'normal'); doc.setTextColor(35);
+      let x = M;
+      const put = (txt, w, o) => { doc.text(pdfClip(doc, txt, w - 2.5), o && o.r ? x + w - 1.5 : x + 1.5, y + 4.1, o && o.r ? { align: 'right' } : undefined); x += w; };
+      put(s.wbs, cols[0].w);
+      const ind = Math.min(lv * 3, 18); doc.text(pdfClip(doc, n.name, cols[1].w - 2.5 - ind), x + 1.5 + ind, y + 4.1); x += cols[1].w;
+      put(s.dur + (s.ct === 'cal' ? ' Kal' : ' HK'), cols[2].w);
+      put(fmtD(s.start), cols[3].w); put(fmtD(s.end), cols[4].w); put(n.pic, cols[5].w);
+      const bv = s.parent ? s.total : s.own; put(bv ? fmtNum(bv, cur) : '-', cols[6].w, { r: true });
+      // bar
+      const bx = X(s.start), bw = Math.max(0.5, (s.end + 1 - s.start) * ppd);
+      if (s.parent) {
+        doc.setFillColor(...hex2rgb(n.cat ? catColor(n.cat) : '#475569'));
+        doc.rect(bx, y + 2, bw, 1.8, 'F'); doc.triangle(bx, y + 3.8, bx + 1.6, y + 3.8, bx, y + 5.2, 'F'); doc.triangle(bx + bw, y + 3.8, bx + bw - 1.6, y + 3.8, bx + bw, y + 5.2, 'F');
+      } else if (s.dur === 0) {
+        const c = X(s.start) + ppd / 2; doc.setFillColor(...hex2rgb(catColor(n.cat)));
+        doc.triangle(c - 1.8, y + 3, c, y + 1.2, c + 1.8, y + 3, 'F'); doc.triangle(c - 1.8, y + 3, c, y + 4.8, c + 1.8, y + 3, 'F');
+      } else {
+        phaseBreaks(n, s).ranges.forEach(r => { doc.setFillColor(...hex2rgb(catColor(r.cat))); doc.rect(X(r.from), y + 1.3, Math.max(0.3, (r.to - r.from) * ppd), RHm - 2.6, 'F'); });
+      }
+    });
+    // garis hari ini
+    if (t0 >= mn && t0 < mx) { doc.setDrawColor(220, 60, 60); doc.setLineWidth(0.3); doc.line(X(t0), y0, X(t0), y0 + pg.length * RHm); }
+    // panah dependensi (hanya jika kedua baris ada di halaman ini)
+    doc.setDrawColor(110); doc.setFillColor(110); doc.setLineWidth(0.15);
+    pg.forEach(({ n, s }, i) => {
+      if (s.parent) return;
+      n.deps.forEach(d => {
+        const j = idxOf[d.id]; if (j == null) return;
+        const ps = S[d.id], sd = DEP_SIDES[d.type] || DEP_SIDES.FS;
+        const px = (ps.dur === 0 && !ps.parent) ? X(ps.start) + ppd / 2 : (sd[0] ? X(ps.end + 1) : X(ps.start));
+        const qx = (s.dur === 0) ? X(s.start) + ppd / 2 : (sd[1] ? X(s.end + 1) : X(s.start));
+        const pts = routeDep(px, y0 + j * RHm + RHm / 2, sd[0], qx, y0 + i * RHm + RHm / 2, sd[1], RHm);
+        for (let k = 0; k < pts.length - 1; k++) doc.line(pts[k][0], pts[k][1], pts[k + 1][0], pts[k + 1][1]);
+        const a = pts[pts.length - 1], b = pts[pts.length - 2], dir = a[0] >= b[0] ? 1 : -1;
+        doc.triangle(a[0], a[1], a[0] - dir * 1.4, a[1] - 0.8, a[0] - dir * 1.4, a[1] + 0.8, 'F');
+      });
+    });
+    // legenda
+    let lx = M; const ly = PH - 10; doc.setFontSize(8); doc.setTextColor(60); doc.setFont('helvetica', 'normal');
+    state.categories.forEach(c => { doc.setFillColor(...hex2rgb(c.color)); doc.rect(lx, ly - 2.6, 3.4, 3.4, 'F'); doc.text(pdfSafe(c.name), lx + 5, ly); lx += 8 + doc.getTextWidth(pdfSafe(c.name)) + 4; });
+  });
+
+  /* halaman rekap anggaran */
+  const al = buildAlloc(state, S);
+  if (al.length) {
+    doc.addPage();
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.setTextColor(30); doc.text('Rekap Anggaran per Tahun (' + cur + ')', M, 14);
+    const total = al.reduce((a, r) => a + r.amt, 0);
+    const drawTable = (title, defs, pv, y) => {
+      const n = pv.periods.length, firstW = 90, totW = 36, colW = Math.min(36, (PW - 2 * M - firstW - totW) / Math.max(1, n));
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(30); doc.text(pdfSafe(title), M, y); y += 3;
+      doc.setFillColor(232, 235, 241); doc.rect(M, y, firstW + colW * n + totW, 6.5, 'F'); doc.setFontSize(8.5);
+      doc.text(pdfSafe(title.indexOf('kategori') >= 0 ? 'Kategori' : 'Aktivitas utama'), M + 1.5, y + 4.5);
+      pv.periods.forEach((p, i) => doc.text(periodLabel(p), M + firstW + colW * (i + 1) - 1.5, y + 4.5, { align: 'right' }));
+      doc.text('Total', M + firstW + colW * n + totW - 1.5, y + 4.5, { align: 'right' }); y += 6.5;
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
+      const line = (label, vals, tot, bold) => {
+        if (y > PH - 16) { doc.addPage(); y = 16; }
+        if (bold) { doc.setFont('helvetica', 'bold'); doc.setFillColor(243, 245, 249); doc.rect(M, y, firstW + colW * n + totW, 6, 'F'); }
+        doc.setTextColor(35); doc.text(pdfClip(doc, label, firstW - 3), M + 1.5, y + 4.2);
+        vals.forEach((v, i) => doc.text(v ? fmtNum(v, cur) : '-', M + firstW + colW * (i + 1) - 1.5, y + 4.2, { align: 'right' }));
+        doc.text(fmtNum(tot, cur), M + firstW + colW * n + totW - 1.5, y + 4.2, { align: 'right' });
+        doc.setDrawColor(222); doc.line(M, y + 6, M + firstW + colW * n + totW, y + 6); y += 6;
+        doc.setFont('helvetica', 'normal');
+      };
+      defs.forEach(d => { const o = pv.map.get(d.key); if (o) line(d.label, pv.periods.map(p => o.by[p] || 0), o.total); });
+      line('Total', pv.periods.map(p => al.reduce((a, r) => a + (pkey(r.dn, 'year') === p ? r.amt : 0), 0)), total, true);
+      return y + 8;
+    };
+    let y = 24;
+    y = drawTable('Per aktivitas utama', state.tree.map(n => ({ key: n.id, label: S[n.id].wbs + ' ' + n.name })), pivot(al, r => r.top, 'year'), y);
+    drawTable('Per kategori kegiatan', state.categories.map(c => ({ key: c.id, label: c.name })).concat([{ key: '_', label: 'Tanpa kategori' }]), pivot(al, r => r.cat || '_', 'year'), y);
+  }
+  const np = doc.getNumberOfPages();
+  for (let i = 1; i <= np; i++) { doc.setPage(i); doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(120); doc.text('Halaman ' + i + ' / ' + np, PW - M, PH - 5, { align: 'right' }); }
+  doc.save(fileBase() + '.pdf');
+  toast('PDF diunduh', 'ok');
+}
+
+/* =====================================================================
+   CLOUD: Firebase Auth (Google) + Firestore
+   ---------------------------------------------------------------------
+   >>> ISI firebaseConfig DI BAWAH INI (Firebase Console > Project settings > Your apps > Web app) <<<
+   ===================================================================== */
+const FIREBASE_CONFIG = {
+  apiKey: 'ISI_API_KEY',
+  authDomain: 'ISI_PROJECT_ID.firebaseapp.com',
+  projectId: 'ISI_PROJECT_ID',
+  storageBucket: 'ISI_PROJECT_ID.appspot.com',
+  messagingSenderId: 'ISI',
+  appId: 'ISI'
+};
+const FB_VER = '10.14.1';
+const cloudConfigured = () => !!FIREBASE_CONFIG.apiKey && !/^ISI/i.test(FIREBASE_CONFIG.apiKey) && !!FIREBASE_CONFIG.projectId && !/^ISI/i.test(FIREBASE_CONFIG.projectId);
+let FB = null;
+
+async function fbInit() {
+  if (FB) return FB;
+  if (!cloudConfigured()) return null;
+  const base = 'https://www.gstatic.com/firebasejs/' + FB_VER + '/';
+  const [A, Au, F] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-auth.js'), import(base + 'firebase-firestore.js')]);
+  const app = A.initializeApp(FIREBASE_CONFIG);
+  FB = { A, Au, F, app, auth: Au.getAuth(app), db: F.getFirestore(app) };
+  Au.onAuthStateChanged(FB.auth, async u => {
+    ui.user = u ? { email: (u.email || '').toLowerCase(), name: u.displayName || u.email, uid: u.uid } : null;
+    ui.isEditor = false;
+    if (u) { try { ui.isEditor = (await F.getDoc(F.doc(FB.db, 'editors', ui.user.email))).exists(); } catch (e) { } }
+    render();
+  });
+  return FB;
+}
+async function needFb() {
+  if (!cloudConfigured()) {
+    openModal('Cloud belum dikonfigurasi', '<p>Isi konstanta <code>FIREBASE_CONFIG</code> di bagian atas script file <code>index.html</code> dengan config web app Firebase, lalu publish ulang. Langkah lengkap ada di README.</p><p class="note">Sementara itu aplikasi tetap bisa dipakai penuh sebagai draf lokal (tersimpan di browser) dan di-export ke JSON.</p>', { cls: 'narrow', buttons: [{ label: 'Tutup' }] });
+    return null;
+  }
+  try { return await fbInit(); } catch (e) { toast('Gagal memuat Firebase: ' + e.message, 'err'); return null; }
+}
+function renderAuth() {
+  const b = $('#authBox'); if (!b) return;
+  if (!cloudConfigured()) { b.innerHTML = ''; return; }
+  b.innerHTML = ui.user
+    ? '<span class="chip ' + (ui.isEditor ? 'ed' : '') + '" title="' + esc(ui.user.email) + '">' + esc(ui.user.name) + ' · ' + (ui.isEditor ? 'Editor' : 'Viewer') + '</span><button class="btn sm" data-cmd="logout">Keluar</button>'
+    : '<button class="btn" data-cmd="login">Masuk</button>';
+}
+async function cloudSignIn() {
+  const fb = await needFb(); if (!fb) return;
+  const prov = new fb.Au.GoogleAuthProvider();
+  try { await fb.Au.signInWithPopup(fb.auth, prov); }
+  catch (e) {
+    if (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment') await fb.Au.signInWithRedirect(fb.auth, prov);
+    else if (e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') toast('Gagal masuk: ' + e.message, 'err');
+  }
+}
+async function cloudSignOut() { const fb = await needFb(); if (fb) { await fb.Au.signOut(fb.auth); toast('Sudah keluar'); } }
+
+async function cloudSave(asNew) {
+  const fb = await needFb(); if (!fb) return;
+  if (!ui.user) { toast('Masuk dulu dengan akun Google yang terdaftar sebagai editor, lalu klik Simpan lagi', 'warn'); cloudSignIn(); return; }
+  if (!ui.isEditor) { toast('Akun ' + ui.user.email + ' belum terdaftar sebagai editor', 'err'); return; }
+  const F = fb.F, isNew = asNew || !ui.cloudId;
+  let name = state.meta.name;
+  if (isNew) { const n = await promptBox('Simpan ke cloud', 'Nama skenario', name); if (!n) return; name = n; }
+  state.meta.name = name;
+  const payload = JSON.stringify(state), bytes = new Blob([payload]).size;
+  if (bytes > 900000) { toast('Data terlalu besar untuk satu dokumen Firestore (' + Math.round(bytes / 1024) + ' KB, batas ~1 MB). Pecah skenario.', 'err'); return; }
+  try {
+    const id = isNew ? F.doc(F.collection(fb.db, 'scenarios')).id : ui.cloudId;
+    let newRev = 1;
+    if (!isNew) {
+      const cur = await F.getDoc(F.doc(fb.db, 'scenarios', id)), remoteRev = cur.exists() ? (cur.data().rev || 0) : 0;
+      if (remoteRev !== ui.cloudRev && !await confirmBox('Versi di cloud (rev ' + remoteRev + ') berbeda dari yang Anda buka (rev ' + ui.cloudRev + '). Mungkin sudah diubah dari perangkat lain. Timpa dengan versi ini?', { ok: 'Timpa', danger: true })) return;
+      newRev = Math.max(remoteRev, ui.cloudRev) + 1;
+    }
+    let count = 0; walk(state.tree, () => count++);
+    const meta = { name, rev: newRev, updatedAt: F.serverTimestamp(), updatedBy: ui.user.email, activityCount: count };
+    if (isNew) meta.createdAt = F.serverTimestamp();
+    const batch = F.writeBatch(fb.db);
+    batch.set(F.doc(fb.db, 'scenarios', id), meta, { merge: true });
+    batch.set(F.doc(fb.db, 'scenarioData', id), { payload });
+    await batch.commit();
+    ui.cloudId = id; ui.cloudRev = newRev; ui.dirty = false;
+    history.replaceState(null, '', '?s=' + encodeURIComponent(id));
+    render(); saveDraft(); toast('Tersimpan ke cloud (rev ' + newRev + ')', 'ok');
+  } catch (e) {
+    toast(/permission/i.test(e.message) ? 'Ditolak Firestore: akun ini bukan editor atau rules belum dipasang' : 'Gagal menyimpan: ' + e.message, 'err');
+  }
+}
+async function cloudLoad(id) {
+  const fb = await needFb(); if (!fb) return false;
+  try {
+    const F = fb.F, [ms, ds] = await Promise.all([F.getDoc(F.doc(fb.db, 'scenarios', id)), F.getDoc(F.doc(fb.db, 'scenarioData', id))]);
+    if (!ms.exists() || !ds.exists()) { toast('Skenario tidak ditemukan di cloud', 'err'); return false; }
+    const st = normalizeState(JSON.parse(ds.data().payload)); st.meta.name = ms.data().name || st.meta.name;
+    setState(st, { id, rev: ms.data().rev || 0 });
+    history.replaceState(null, '', '?s=' + encodeURIComponent(id));
+    toast('Dimuat: ' + st.meta.name, 'ok'); return true;
+  } catch (e) { toast('Gagal memuat: ' + e.message, 'err'); return false; }
+}
+async function cloudShare() {
+  if (!ui.cloudId) { toast('Simpan dulu ke cloud untuk mendapatkan link', 'warn'); return; }
+  const url = location.origin + location.pathname + '?s=' + encodeURIComponent(ui.cloudId);
+  try { await navigator.clipboard.writeText(url); toast('Link disalin. Siapa pun yang punya link bisa melihat (tidak bisa mengedit).', 'ok'); }
+  catch (e) { const m = openModal('Link untuk dibagikan', '<input class="fi" style="width:100%" readonly value="' + esc(url) + '">', { cls: 'narrow', buttons: [{ label: 'Tutup' }] }); m.body.querySelector('input').select(); }
+}
+async function openCloudList() {
+  const fb = await needFb(); if (!fb) return;
+  const m = openModal('Skenario di Cloud', '<div class="empty">Memuat…</div>', { buttons: [{ label: 'Tutup' }] });
+  let items = [];
+  const draw = () => {
+    const qq = (m.body.querySelector('#cq') || { value: '' }).value.toLowerCase();
+    const list = items.filter(x => (x.name || '').toLowerCase().includes(qq));
+    m.body.innerHTML = '<input class="fi" id="cq" style="width:100%;margin-bottom:8px" placeholder="Cari skenario…" value="' + esc(qq) + '">' +
+      (list.length ? list.map(x => {
+        const t = x.updatedAt && x.updatedAt.toDate ? x.updatedAt.toDate().toLocaleString('id-ID') : '-';
+        return '<div class="rowline" style="border-bottom:1px solid var(--border);padding:6px 0"><div class="grow"><b>' + esc(x.name) + '</b><div class="note">' + esc(t) + ' · ' + esc(x.updatedBy || '-') + ' · rev ' + (x.rev || 0) + ' · ' + (x.activityCount || 0) + ' aktivitas</div></div>' +
+          '<button class="btn sm primary" data-open="' + x.id + '">Buka</button><button class="btn sm" data-link="' + x.id + '">Salin link</button>' +
+          (ui.isEditor ? '<button class="btn sm danger" data-del="' + x.id + '">Hapus</button>' : '') + '</div>';
+      }).join('') : '<div class="empty">Belum ada skenario.</div>');
+    const i = m.body.querySelector('#cq'); if (qq) { i.focus(); i.setSelectionRange(qq.length, qq.length); }
+  };
+  try {
+    const F = fb.F, snap = await F.getDocs(F.query(F.collection(fb.db, 'scenarios'), F.orderBy('updatedAt', 'desc'), F.limit(200)));
+    items = snap.docs.map(d => Object.assign({ id: d.id }, d.data())); draw();
+  } catch (e) { m.body.innerHTML = '<div class="note bad">Gagal memuat daftar: ' + esc(e.message) + '</div><div class="note">Pastikan Firestore rules sudah dipasang (lihat README).</div>'; return; }
+  m.body.addEventListener('input', e => { if (e.target.id === 'cq') draw(); });
+  m.body.addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.open) {
+      const needAsk = (ui.cloudId && ui.dirty && canEdit()) || (!ui.cloudId && state.tree.length);
+      if (needAsk && !await confirmBox(ui.cloudId ? 'Ada perubahan yang belum disimpan ke cloud. Tetap buka skenario lain?' : 'Draf lokal saat ini akan diganti. Lanjut?', { ok: 'Buka' })) return;
+      if (await cloudLoad(b.dataset.open)) m.close();
+    } else if (b.dataset.link) {
+      const url = location.origin + location.pathname + '?s=' + encodeURIComponent(b.dataset.link);
+      try { await navigator.clipboard.writeText(url); toast('Link disalin', 'ok'); } catch (_) { toast(url); }
+    } else if (b.dataset.del) {
+      const it = items.find(x => x.id === b.dataset.del);
+      if (!await confirmBox('Hapus skenario "' + (it ? it.name : '') + '" dari cloud? Tidak bisa dibatalkan.', { ok: 'Hapus', danger: true })) return;
+      try {
+        const F = fb.F, batch = F.writeBatch(fb.db);
+        batch.delete(F.doc(fb.db, 'scenarios', b.dataset.del)); batch.delete(F.doc(fb.db, 'scenarioData', b.dataset.del));
+        await batch.commit(); items = items.filter(x => x.id !== b.dataset.del);
+        if (ui.cloudId === b.dataset.del) { ui.cloudId = null; ui.cloudRev = 0; ui.dirty = true; history.replaceState(null, '', location.pathname); render(); saveDraft(); }
+        draw(); toast('Skenario dihapus');
+      } catch (er) { toast('Gagal menghapus: ' + er.message, 'err'); }
+    }
+  });
+}
+
+/* =====================================================================
+   START
+   ===================================================================== */
+async function init() {
+  loadPrefs();
+  const sid = new URLSearchParams(location.search).get('s');
+  let draft = null; try { draft = JSON.parse(localStorage.getItem(LS_DRAFT) || 'null'); } catch (e) { }
+  if (draft && draft.state) {
+    try { state = normalizeState(draft.state); ui.cloudId = draft.cloudId || null; ui.cloudRev = draft.cloudRev || 0; ui.dirty = !!draft.dirty; } catch (e) { state = null; }
+  }
+  if (!state) { state = sampleState(); ui.cloudId = null; ui.cloudRev = 0; ui.dirty = false; }
+  recompute(); render();
+  if (cloudConfigured()) { try { await fbInit(); } catch (e) { toast('Firebase gagal dimuat: ' + e.message, 'err'); } }
+  if (sid && !(sid === ui.cloudId && ui.dirty)) {
+    if (!cloudConfigured()) toast('Link cloud dibuka, tetapi Firebase belum dikonfigurasi di file ini', 'warn');
+    else await cloudLoad(sid);
+  }
+}
+init();
+</script>
+</body>
+</html>
