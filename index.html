@@ -7,8 +7,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
 <style>
-:root{--bg:#f4f5f8;--panel:#fff;--panel2:#eef0f4;--text:#1b2230;--muted:#6a7488;--border:#dde1e8;--accent:#2563eb;--accent-text:#fff;--danger:#d92d2d;--ok:#15803d;--warn:#b45309;--row-sel:#e3edff;--row-hover:#f4f7ff;--weekend:rgba(0,0,0,.045);--gridline:rgba(0,0,0,.07);--shadow:0 10px 36px rgba(0,0,0,.2);--rh:34px}
-[data-theme=dark]{--bg:#0e1218;--panel:#161b24;--panel2:#1d2430;--text:#e5e8ee;--muted:#8b95a9;--border:#2a3242;--accent:#5b9bff;--accent-text:#0a1220;--danger:#f87171;--ok:#4ade80;--warn:#fbbf24;--row-sel:#1d2b45;--row-hover:#1a2232;--weekend:rgba(255,255,255,.04);--gridline:rgba(255,255,255,.07);--shadow:0 10px 36px rgba(0,0,0,.6)}
+:root{--bg:#f4f5f8;--panel:#fff;--panel2:#eef0f4;--text:#1b2230;--muted:#6a7488;--border:#dde1e8;--accent:#2563eb;--accent-text:#fff;--danger:#d92d2d;--ok:#15803d;--warn:#b45309;--row-sel:#e3edff;--row-hover:#f4f7ff;--weekend:rgba(0,0,0,.045);--gridline:rgba(0,0,0,.07);--shadow:0 10px 36px rgba(0,0,0,.2);--rh:34px;--band:rgba(37,99,235,.065);--grid-y:rgba(0,0,0,.38);--grid-m:rgba(0,0,0,.24);--grid-w:rgba(0,0,0,.14);--grid-d:rgba(0,0,0,.08)}
+[data-theme=dark]{--bg:#0e1218;--panel:#161b24;--panel2:#1d2430;--text:#e5e8ee;--muted:#8b95a9;--border:#2a3242;--accent:#5b9bff;--accent-text:#0a1220;--danger:#f87171;--ok:#4ade80;--warn:#fbbf24;--row-sel:#1d2b45;--row-hover:#1a2232;--weekend:rgba(255,255,255,.04);--gridline:rgba(255,255,255,.07);--shadow:0 10px 36px rgba(0,0,0,.6);--band:rgba(91,155,255,.075);--grid-y:rgba(255,255,255,.34);--grid-m:rgba(255,255,255,.21);--grid-w:rgba(255,255,255,.12);--grid-d:rgba(255,255,255,.07)}
 *{box-sizing:border-box}
 html,body{height:100%}
 body{margin:0;display:flex;flex-direction:column;background:var(--bg);color:var(--text);font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;overflow:hidden}
@@ -80,13 +80,18 @@ select.in{padding:2px 0}
 .gt{position:relative}
 .gt-head{position:sticky;top:0;z-index:7;height:48px;background:var(--panel2);border-bottom:1px solid var(--border)}
 .gt-tier{position:absolute;left:0;right:0;height:24px}
-.gt-cell{position:absolute;top:0;height:24px;border-right:1px solid var(--border);border-bottom:1px solid var(--border);font-size:11px;display:flex;align-items:center;justify-content:flex-start;padding-left:5px;overflow:hidden;white-space:nowrap;color:var(--muted)}
-.gt-cell.c2{justify-content:center;padding-left:0}
+.gt-cell{position:absolute;top:0;height:24px;border-right:1px solid var(--border);border-bottom:1px solid var(--border);font-size:11px;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 2px;overflow:hidden;white-space:nowrap;color:var(--muted)}
 .gt-cell.we{background:var(--weekend)}
+.gt-cell.alt{background:var(--band)}
+.gt-band{position:absolute;top:0;bottom:0;background:var(--band)}
 .gt-body{position:relative}
 .gt-rowbg{position:absolute;left:0;right:0;height:var(--rh);border-bottom:1px solid var(--border)}
 .gt-rowbg.sel{background:var(--row-sel)}
-.gt-vl{position:absolute;top:0;bottom:0;width:1px;background:var(--gridline)}
+.gt-vl{position:absolute;top:0;bottom:0}
+.gt-vl.l4{width:3px;background:var(--grid-y)}
+.gt-vl.l3{width:2px;background:var(--grid-m)}
+.gt-vl.l2{width:1px;background:var(--grid-w)}
+.gt-vl.l1{width:.5px;background:var(--grid-d)}
 .gt-we{position:absolute;top:0;bottom:0;background:var(--weekend)}
 .gt-today{position:absolute;top:0;bottom:0;width:2px;background:var(--danger);opacity:.75;z-index:3}
 .bar{position:absolute;height:18px;border-radius:3px;overflow:hidden;z-index:2;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(0,0,0,.18)}
@@ -866,13 +871,34 @@ function renderGantt() {
   ui.g = { min, max, ppd };
   const W = Math.round((max - min) * ppd) + 280, X = dn => (dn - min) * ppd;
   const tk = buildTicks(unit, min, max);
-  const cell = (c, cls) => '<div class="gt-cell ' + (cls || '') + (c.we ? ' we' : '') + '" style="left:' + X(c.from) + 'px;width:' + (c.to - c.from) * ppd + 'px">' + c.label + '</div>';
+  /* tingkat garis batas waktu: 4 tahun, 3 bulan (atau kuartal), 2 minggu, 1 hari */
+  const lvlAt = dn => {
+    const d = dnDate(dn), day = d.getUTCDate(), mo = d.getUTCMonth();
+    if (day === 1 && mo === 0) return 4;
+    if (unit === 'Q') return (day === 1 && mo % 3 === 0) ? 3 : 0;
+    if (day === 1) return 3;
+    if (unit !== 'M' && dowOf(dn) === 1) return 2;
+    return unit === 'D' ? 1 : 0;
+  };
+  const LW = { 4: 3, 3: 2, 2: 1, 1: .5 }, LC = { 4: 'y', 3: 'm', 2: 'w', 1: 'd' };
+  /* periode selang-seling: tahun (Quarterly), bulan (Monthly/Weekly/Daily) */
+  const pIdx = dn => { const d = dnDate(dn); return unit === 'Q' ? d.getUTCFullYear() : d.getUTCFullYear() * 12 + d.getUTCMonth(); };
+  const isAlt = c => pIdx(c.from) === pIdx(c.to - 1) && pIdx(c.from) % 2 === 1;
+  const cell = (c) => {
+    const l = lvlAt(c.to), bw = l ? Math.max(1, LW[l]) : 1;
+    return '<div class="gt-cell' + (c.we ? ' we' : '') + (isAlt(c) ? ' alt' : '') + '" style="left:' + X(c.from) + 'px;width:' + (c.to - c.from) * ppd + 'px;border-right:' + bw + 'px solid ' + (l ? 'var(--grid-' + LC[l] + ')' : 'var(--border)') + '">' + c.label + '</div>';
+  };
   let h = '<div class="gt" style="width:' + W + 'px"><div class="gt-head"><div class="gt-tier" style="top:0">' + tk.top.map(c => cell(c)).join('') +
-    '</div><div class="gt-tier" style="top:24px">' + tk.bottom.map(c => cell(c, 'c2')).join('') + '</div></div>';
+    '</div><div class="gt-tier" style="top:24px">' + tk.bottom.map(c => cell(c)).join('') + '</div></div>';
   const H = rows.length * RH;
   h += '<div class="gt-body" style="height:' + (H + 60) + 'px">';
+  for (let p = min; p < max;) {
+    const d = dnDate(p), nx = unit === 'Q' ? monthStart(d.getUTCFullYear() + 1, 0) : monthStart(d.getUTCFullYear(), d.getUTCMonth() + 1);
+    if (pIdx(p) % 2 === 1) h += '<div class="gt-band" style="left:' + X(p) + 'px;width:' + (Math.min(nx, max) - p) * ppd + 'px"></div>';
+    p = nx;
+  }
   if (unit === 'D') tk.bottom.forEach(c => { if (c.we) h += '<div class="gt-we" style="left:' + X(c.from) + 'px;width:' + ppd + 'px"></div>'; });
-  tk.bottom.forEach(c => { h += '<div class="gt-vl" style="left:' + X(c.from) + 'px"></div>'; });
+  for (let dn = min; dn <= max; dn++) { const l = lvlAt(dn); if (l) h += '<div class="gt-vl l' + l + '" style="left:' + (X(dn) - LW[l] / 2) + 'px"></div>'; }
   const t0 = todayDN();
   if (t0 >= min && t0 < max) h += '<div class="gt-today" style="left:' + (X(t0) + (unit === 'D' ? ppd / 2 - 1 : 0)) + 'px" title="Hari ini"></div>';
   rows.forEach((r, i) => { h += '<div class="gt-rowbg' + (r.n.id === ui.sel ? ' sel' : '') + '" data-id="' + r.n.id + '" style="top:' + i * RH + 'px"></div>'; });
