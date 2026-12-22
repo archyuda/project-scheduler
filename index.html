@@ -97,7 +97,8 @@ select.in{padding:2px 0}
 .gt-today{position:absolute;top:0;bottom:0;width:2px;background:var(--danger);opacity:.75;z-index:3}
 .bar{position:absolute;height:18px;border-radius:3px;overflow:hidden;z-index:2;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(0,0,0,.18)}
 .bar i{position:absolute;top:0;bottom:0}
-.bar.sum{height:10px;border-radius:0;box-shadow:none;clip-path:polygon(0 0,100% 0,100% 100%,calc(100% - 5px) 55%,5px 55%,0 100%)}
+.bar.sum{overflow:visible}
+.bar.sum .sum-label{position:sticky;left:6px;display:block;width:max-content;max-width:100%;box-sizing:border-box;padding-right:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;font-weight:600;line-height:18px;pointer-events:none}
 .bar.ms{width:14px;height:14px;border-radius:2px;transform:rotate(45deg);overflow:visible}
 .bar-label{position:absolute;z-index:2;font-size:11.5px;white-space:nowrap;pointer-events:none;line-height:16px}
 svg.deps{position:absolute;left:0;top:0;pointer-events:none;z-index:4;overflow:visible;color:var(--muted)}
@@ -268,6 +269,7 @@ function defaultCategories() {
     { id: 'oth', name: 'Lainnya', color: '#94a3b8' }
   ];
 }
+const PKG_TYPES = ['Civil Works', 'Goods', 'Consulting Services', 'Non-Construction Activity'], COMPONENTS = ['A', 'B', 'C', 'D'];
 function emptyState(name) {
   return { v: 1, meta: { name: name || 'Skenario baru' }, settings: { currency: 'IDR', rate: 16000, holidays: [], workWeek: [1, 2, 3, 4, 5] }, categories: defaultCategories(), tree: [] };
 }
@@ -275,7 +277,7 @@ function mkNode(o) {
   return Object.assign({
     id: uid(), name: 'Aktivitas baru', pic: '', cat: null, phases: null, calType: 'work', dur: 5,
     start: fromDN(todayDN()), lock: false, deps: [],
-    budget: { amount: 0, cur: 'IDR', mode: 'pro', custom: {} }, notes: '', collapsed: false, children: []
+    budget: { amount: 0, cur: 'IDR', mode: 'pro', custom: {} }, pkg: '', comp: '', notes: '', collapsed: false, children: []
   }, o || {});
 }
 function sampleState() {
@@ -391,6 +393,7 @@ function normalizeState(raw) {
       start: isNaN(toDN(n.start)) ? fromDN(todayDN()) : String(n.start).slice(0, 10), lock: !!n.lock,
       deps: Array.isArray(n.deps) ? n.deps.map(d => ({ id: String(d.id), type: ['FS', 'SS', 'FF', 'SF'].includes(d.type) ? d.type : 'FS', lag: Math.round(+d.lag || 0) })) : [],
       budget: { amount: Math.max(0, +b.amount || 0), cur: b.cur === 'USD' ? 'USD' : 'IDR', mode: ['pro', 'year', 'month', 'cat'].includes(b.mode) ? b.mode : 'pro', custom: b.custom && typeof b.custom === 'object' ? b.custom : {} },
+      pkg: PKG_TYPES.includes(n.pkg) ? n.pkg : '', comp: COMPONENTS.includes(n.comp) ? n.comp : '',
       notes: String(n.notes || ''), collapsed: !!n.collapsed,
       children: Array.isArray(n.children) ? n.children.map(fix) : []
     };
@@ -534,7 +537,7 @@ function buildAlloc(st, S) {
   const rows = [];
   walk(st.tree, n => {
     const s = S[n.id]; if (!s) return;
-    allocate(n, s, st).forEach(e => rows.push({ dn: e.dn, cat: e.cat, amt: e.amt, top: s.top, id: n.id }));
+    allocate(n, s, st).forEach(e => rows.push({ dn: e.dn, cat: e.cat, amt: e.amt, top: s.top, id: n.id, pkg: n.pkg || '', comp: n.comp || '' }));
   });
   return rows;
 }
@@ -631,6 +634,7 @@ const ui = {
 };
 const canEdit = () => !ui.cloudId || ui.isEditor;
 const catOf = id => state.categories.find(c => c.id === id);
+const contrastText = hex => { let c = String(hex).replace('#', ''); if (c.length === 3) c = c.replace(/./g, '$&$&'); const v = parseInt(c, 16), r = v >> 16 & 255, g = v >> 8 & 255, b = v & 255; return (0.299 * r + 0.587 * g + 0.114 * b) > 150 ? '#111827' : '#ffffff'; };
 const catColor = id => { const c = catOf(id); return c ? c.color : '#94a3b8'; };
 const catName = id => { const c = catOf(id); return c ? c.name : 'Tanpa kategori'; };
 const dispCur = () => state.settings.currency;
@@ -909,8 +913,8 @@ function renderGantt() {
     const common = ' data-id="' + n.id + '" title="' + tip(n, s) + '"';
     let labelX;
     if (s.parent) {
-      h += '<div class="bar sum"' + common + ' style="left:' + x + 'px;top:' + (y + (RH - 10) / 2) + 'px;width:' + w + 'px;background:' + (n.cat ? catColor(n.cat) : '#475569') + '"></div>';
-      labelX = x + w + 6;
+      const pc = n.cat ? catColor(n.cat) : '#475569';
+      h += '<div class="bar sum"' + common + ' style="left:' + x + 'px;top:' + (y + 8) + 'px;width:' + w + 'px;background:' + pc + ';color:' + contrastText(pc) + '"><span class="sum-label">' + esc(n.name) + '</span></div>';
     } else if (s.dur === 0) {
       const cx = x + Math.min(ppd, 30) / 2;
       h += '<div class="bar ms"' + common + ' style="left:' + (cx - 7) + 'px;top:' + (y + 10) + 'px;background:' + catColor(n.cat) + '"></div>';
@@ -925,7 +929,7 @@ function renderGantt() {
       }
       labelX = x + w + 6;
     }
-    h += '<div class="bar-label" style="left:' + labelX + 'px;top:' + (y + 9) + 'px">' + esc(n.name) + '</div>';
+    if (!s.parent) h += '<div class="bar-label" style="left:' + labelX + 'px;top:' + (y + 9) + 'px">' + esc(n.name) + '</div>';
   });
   // panah dependensi
   let svg = '<svg class="deps" width="' + W + '" height="' + (H + 60) + '"><defs><marker id="arr" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0L7,3.5L0,7z" fill="currentColor"/></marker></defs>';
@@ -1345,7 +1349,9 @@ function openEditor(id, o) {
       '<option value="year"' + (d.budget.mode === 'year' ? ' selected' : '') + '>Custom per tahun</option>' +
       '<option value="month"' + (d.budget.mode === 'month' ? ' selected' : '') + '>Custom per bulan</option>' +
       '<option value="cat"' + (d.budget.mode === 'cat' ? ' selected' : '') + (d.phases && !isParent ? '' : ' disabled') + '>Custom per kategori (fase)</option></select></label></div>' +
-      '<div class="note" id="eq"></div><div id="custBox"></div>';
+      '<div class="note" id="eq"></div><div id="custBox"></div>' +
+      '<div class="fgrid"><label class="f">Jenis Paket<select data-k="pkg" ' + dis + '><option value="">(belum dipilih)</option>' + PKG_TYPES.map(o => '<option value="' + o + '"' + (d.pkg === o ? ' selected' : '') + '>' + o + '</option>').join('') + '</select></label>' +
+      '<label class="f">Komponen Kegiatan<select data-k="comp" ' + dis + '><option value="">(belum dipilih)</option>' + COMPONENTS.map(o => '<option value="' + o + '"' + (d.comp === o ? ' selected' : '') + '>' + o + '</option>').join('') + '</select></label></div>';
     if (isParent) h += '<div class="note">Anggaran induk di sini adalah biaya langsung induk itu sendiri. Total gabungan dengan sub-aktivitas: <b>' + fmtMoney(s0.total, dispCur()) + '</b>.</div>';
     if (!isParent) {
       h += '<div class="sec">Dependensi (predecessor)</div>';
@@ -1388,6 +1394,7 @@ function openEditor(id, o) {
     if (k === 'calType') { d.calType = t.value; draw(); return; }
     if (k === 'lock') { d.lock = t.checked; if (d.lock) d.start = fromDN(s0.start); draw(); return; }
     if (k === 'cat') { d.cat = t.value || null; return; }
+    if (k === 'pkg' || k === 'comp') { d[k] = t.value; return; }
     if (k === 'bcur') { d.budget.cur = t.value; updEq(); return; }
     if (k === 'bmode') {
       d.budget.mode = t.value;
@@ -1426,7 +1433,7 @@ function openEditor(id, o) {
     if (!isParent && isNaN(toDN(d.start))) { toast('Tanggal mulai tidak valid', 'warn'); return false; }
     return mutate(() => {
       const n = locate(state.tree, id).node;
-      n.name = d.name; n.pic = d.pic; n.notes = d.notes; n.calType = d.calType;
+      n.name = d.name; n.pic = d.pic; n.notes = d.notes; n.calType = d.calType; n.pkg = d.pkg || ''; n.comp = d.comp || '';
       n.budget = { amount: Math.max(0, +d.budget.amount || 0), cur: d.budget.cur, mode: d.budget.mode, custom: d.budget.custom };
       if (!isParent) { n.dur = d.dur; n.start = d.start; n.lock = d.lock; n.deps = d.deps; n.phases = d.phases; n.cat = d.phases ? d.phases[0].cat : d.cat; }
       else n.cat = d.cat;
@@ -1469,12 +1476,12 @@ function openCategories() {
 
 /* ---------- rekap anggaran ---------- */
 function openRecap() {
-  let period = 'year', unit = dispCur() === 'IDR' ? 'm' : 'full';
+  let period = 'year', unit = dispCur() === 'IDR' ? 'm' : 'full', grp = 'pkg';
   const m = openModal('Rekap Anggaran', '', { cls: 'wide', buttons: [{ label: 'Tutup' }] });
   function draw() {
     const cur = dispCur(), other = cur === 'IDR' ? 'USD' : 'IDR', al = buildAlloc(state, S);
     const total = al.reduce((a, r) => a + r.amt, 0);
-    const pTop = pivot(al, r => r.top, period), pCat = pivot(al, r => r.cat || '_', period), periods = pTop.periods;
+    const pTop = pivot(al, r => r.top, period), pCat = pivot(al, r => r[grp] || '_', period), periods = pTop.periods;
     const colTot = periods.map(p => al.reduce((a, r) => a + (pkey(r.dn, period) === p ? r.amt : 0), 0));
     const sw = c => '<span class="sw" style="background:' + c + '"></span>';
     const table = (head, defs, pv) => {
@@ -1487,29 +1494,31 @@ function openRecap() {
       return h;
     };
     const topDefs = state.tree.map(n => ({ key: n.id, label: '<b>' + esc(S[n.id].wbs) + '</b> ' + esc(n.name) }));
-    const catDefs = state.categories.map(c => ({ key: c.id, label: sw(c.color) + esc(c.name) })).concat([{ key: '_', label: sw('#94a3b8') + 'Tanpa kategori' }]);
+    const GP = ['#3b82f6', '#f59e0b', '#10b981', '#8b5cf6', '#ec4899'], GL = grp === 'pkg' ? 'Jenis Paket' : 'Komponen Kegiatan';
+    const catDefs = (grp === 'pkg' ? PKG_TYPES : COMPONENTS).map((c, i) => ({ key: c, name: grp === 'pkg' ? c : 'Komponen ' + c, color: GP[i], label: sw(GP[i]) + esc(grp === 'pkg' ? c : 'Komponen ' + c) })).concat([{ key: '_', name: 'Belum dipilih', color: '#94a3b8', label: sw('#94a3b8') + 'Belum dipilih' }]);
     const max = Math.max(1, ...colTot);
     const chart = periods.map((p, i) => {
-      const segs = catDefs.map(cd => { const v = ((pCat.map.get(cd.key) || { by: {} }).by[p]) || 0; if (!v) return ''; const col = cd.key === '_' ? '#94a3b8' : catColor(cd.key); return '<div style="height:' + (v / max * 100) + '%;background:' + col + '" title="' + esc(cd.key === '_' ? 'Tanpa kategori' : catName(cd.key)) + ': ' + fmtMoney(v, cur, unit) + '"></div>'; }).join('');
+      const segs = catDefs.map(cd => { const v = ((pCat.map.get(cd.key) || { by: {} }).by[p]) || 0; if (!v) return ''; const col = cd.color; return '<div style="height:' + (v / max * 100) + '%;background:' + col + '" title="' + esc(cd.name) + ': ' + fmtMoney(v, cur, unit) + '"></div>'; }).join('');
       return '<div class="col" title="' + esc(periodLabel(p)) + ': ' + fmtMoney(colTot[i], cur) + '"><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;min-height:0">' + segs + '</div><div class="lbl">' + esc(periodLabel(p)) + '</div></div>';
     }).join('');
     const withBudget = al.length ? new Set(al.map(r => r.id)).size : 0;
     m.body.innerHTML =
       '<div class="rowline"><span class="muted">Periode</span><span class="seg" data-g="period"><button data-v="year" class="' + (period === 'year' ? 'on' : '') + '">Per tahun</button><button data-v="month" class="' + (period === 'month' ? 'on' : '') + '">Per bulan</button></span>' +
+      '<span class="muted" style="margin-left:10px">Kategori</span><span class="seg" data-g="grp">' + [['pkg', 'Jenis Paket'], ['comp', 'Komponen Kegiatan']].map(u => '<button data-v="' + u[0] + '" class="' + (grp === u[0] ? 'on' : '') + '">' + u[1] + '</button>').join('') + '</span>' +
       '<span class="muted" style="margin-left:10px">Satuan</span><span class="seg" data-g="unit">' + [['full', 'Penuh'], ['k', 'Ribuan'], ['m', 'Jutaan'], ['b', 'Miliar']].map(u => '<button data-v="' + u[0] + '" class="' + (unit === u[0] ? 'on' : '') + '">' + u[1] + '</button>').join('') + '</span></div>' +
       '<div class="cards"><div class="card"><span class="muted">Total anggaran (' + cur + ')</span><b>' + fmtMoney(total, cur) + '</b><span class="muted">≈ ' + fmtMoney(conv(total, cur, other, state.settings.rate), other) + '</span></div>' +
       '<div class="card"><span class="muted">Aktivitas dengan anggaran</span><b>' + withBudget + '</b><span class="muted">dari ' + Object.keys(S).length + ' aktivitas</span></div>' +
       '<div class="card"><span class="muted">Kurs</span><b>1 USD = ' + fmtNum(state.settings.rate, 'IDR') + ' Rp</b></div></div>' +
-      (al.length ? '<div class="sec">Grafik per ' + (period === 'year' ? 'tahun' : 'bulan') + ' (menurut kategori)</div><div class="chart">' + chart + '</div>' +
+      (al.length ? '<div class="sec">Grafik per ' + (period === 'year' ? 'tahun' : 'bulan') + ' (menurut ' + GL + ')</div><div class="chart">' + chart + '</div>' +
         '<div class="legend">' + catDefs.map(c => '<span>' + c.label + '</span>').join('') + '</div>' +
         '<div class="sec">Per aktivitas utama</div>' + table('Aktivitas utama', topDefs, pTop) +
-        '<div class="sec">Per kategori kegiatan</div>' + table('Kategori', catDefs, pCat)
+        '<div class="sec">Per ' + GL + '</div>' + table(GL, catDefs, pCat)
         : '<div class="empty">Belum ada anggaran. Isi anggaran pada aktivitas lewat tombol Edit.</div>');
   }
   m.body.addEventListener('click', e => {
     const b = e.target.closest('button[data-v]'); if (!b) return;
     const g = b.parentElement.dataset.g;
-    if (g === 'period') period = b.dataset.v; else unit = b.dataset.v;
+    if (g === 'period') period = b.dataset.v; else if (g === 'grp') grp = b.dataset.v; else unit = b.dataset.v;
     draw();
   });
   draw();
