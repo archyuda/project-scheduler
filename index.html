@@ -1074,6 +1074,41 @@ async function actDelete(id) {
   mutate(() => { const x = locate(state.tree, id); x.list.splice(x.index, 1); if (ui.sel === id) ui.sel = null; });
 }
 function setCollapsed(fn) { walk(state.tree, n => { if (n.children.length) n.collapsed = fn(n); }); recompute(); render(); saveDraft(); }
+/* ----- geser aktivitas bersama seluruh rantai predecessor-nya ----- */
+function chainIds(id) {
+  const byId = idMap(state), set = new Set(), q = [id];
+  while (q.length) {
+    const n = byId.get(q.pop()); if (!n || set.has(n.id)) continue;
+    set.add(n.id);
+    (n.children || []).forEach(c => q.push(c.id));
+    (n.deps || []).forEach(d => q.push(d.id));
+  }
+  return [...set].map(x => byId.get(x)).filter(n => n && !(n.children && n.children.length));
+}
+function shiftWithPred(id) {
+  const l = locate(state.tree, id); if (!l) return;
+  const list = chainIds(id);
+  const m = openModal('Geser dengan predecessor', '<div class="note"><b>' + esc(l.node.name) + '</b> dan seluruh predecessor-nya (' + list.length + ' aktivitas) akan digeser bersama.</div>' +
+    '<label class="f">Geser (hari)<input id="shDays" type="number" step="1" value="1"></label>' +
+    '<div class="note">Angka positif = mundur, negatif = maju. Hari kerja atau kalender mengikuti tipe hari tiap aktivitas. Aktivitas yang tanggalnya mengikuti dependensi ikut bergeser otomatis.</div>', {
+    cls: 'narrow', sticky: true,
+    buttons: [{ label: 'Batal' }, { label: 'Geser', cls: 'primary', onClick(mm) {
+      const k = Math.round(+mm.body.querySelector('#shDays').value);
+      if (!k) { toast('Isi jumlah hari yang tidak nol', 'warn'); return false; }
+      mutate(() => {
+        chainIds(id).forEach(n => {
+          const s = S[n.id], ct = s.ct;
+          if (n.segs && n.segs.length) {
+            n.segs.forEach(g => { g.start = fromDN(addUnits(toDN(g.start), k, ct)); g.end = fromDN(addUnits(toDN(g.end), k, ct)); });
+          } else if (!(n.deps.length && !n.lock)) {
+            n.start = fromDN(addUnits(s.start, k, ct));
+          }
+        });
+      });
+    } }]
+  });
+  const inp = m.body.querySelector('#shDays'); if (inp) { inp.focus(); inp.select(); }
+}
 function rowMenu(id, x, y) {
   selectRow(id);
   const ce = canEdit(), l = locate(state.tree, id); if (!l) return;
@@ -1083,6 +1118,7 @@ function rowMenu(id, x, y) {
     { label: 'Tambah sub-aktivitas', dis: !ce, run: () => { ui.sel = id; addActivity('child'); } },
     { label: 'Tambah aktivitas di bawah', dis: !ce, run: () => { ui.sel = id; addActivity('sibling'); } },
     '-',
+    { label: 'Geser dengan predecessor…', dis: !ce, run: () => shiftWithPred(id) },
     { label: 'Duplikat', dis: !ce, run: () => actDuplicate(id) },
     { label: 'Salin', run: () => actCopy(id) },
     { label: 'Tempel sebagai sub-aktivitas', dis: !ce || !ui.clip, run: () => actPaste(id, 'child') },
