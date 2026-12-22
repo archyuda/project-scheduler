@@ -80,7 +80,8 @@ select.in{padding:2px 0}
 .gt{position:relative}
 .gt-head{position:sticky;top:0;z-index:7;height:48px;background:var(--panel2);border-bottom:1px solid var(--border)}
 .gt-tier{position:absolute;left:0;right:0;height:24px}
-.gt-cell{position:absolute;top:0;height:24px;border-right:1px solid var(--border);border-bottom:1px solid var(--border);font-size:11px;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 2px;overflow:hidden;white-space:nowrap;color:var(--muted)}
+.gt-cell{position:absolute;top:0;height:24px;border-bottom:1px solid var(--border);font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 2px;overflow:hidden;white-space:nowrap;color:var(--muted)}
+.gt-hl{position:absolute;top:0;height:24px}
 .gt-cell.we{background:var(--weekend)}
 .gt-cell.alt{background:var(--band)}
 .gt-band{position:absolute;top:0;bottom:0;background:var(--band)}
@@ -884,12 +885,11 @@ function renderGantt() {
   /* periode selang-seling: tahun (Quarterly), bulan (Monthly/Weekly/Daily) */
   const pIdx = dn => { const d = dnDate(dn); return unit === 'Q' ? d.getUTCFullYear() : d.getUTCFullYear() * 12 + d.getUTCMonth(); };
   const isAlt = c => pIdx(c.from) === pIdx(c.to - 1) && pIdx(c.from) % 2 === 1;
-  const cell = (c) => {
-    const l = lvlAt(c.to), bw = l ? Math.max(1, LW[l]) : 1;
-    return '<div class="gt-cell' + (c.we ? ' we' : '') + (isAlt(c) ? ' alt' : '') + '" style="left:' + X(c.from) + 'px;width:' + (c.to - c.from) * ppd + 'px;border-right:' + bw + 'px solid ' + (l ? 'var(--grid-' + LC[l] + ')' : 'var(--border)') + '">' + c.label + '</div>';
-  };
-  let h = '<div class="gt" style="width:' + W + 'px"><div class="gt-head"><div class="gt-tier" style="top:0">' + tk.top.map(c => cell(c)).join('') +
-    '</div><div class="gt-tier" style="top:24px">' + tk.bottom.map(c => cell(c)).join('') + '</div></div>';
+  const cell = (c) => '<div class="gt-cell' + (c.we ? ' we' : '') + (isAlt(c) ? ' alt' : '') + '" style="left:' + X(c.from) + 'px;width:' + (c.to - c.from) * ppd + 'px">' + c.label + '</div>';
+  /* garis batas header: posisi & tebal sama dengan garis di badan chart (rata tengah di batas waktu) */
+  const hline = c => { const l = lvlAt(c.to), w = l ? LW[l] : 1; return '<div class="gt-hl" style="left:' + (X(c.to) - w / 2) + 'px;width:' + w + 'px;background:' + (l ? 'var(--grid-' + LC[l] + ')' : 'var(--border)') + '"></div>'; };
+  const tier = (arr, top) => '<div class="gt-tier" style="top:' + top + 'px">' + arr.map(c => cell(c)).join('') + arr.map(c => hline(c)).join('') + '</div>';
+  let h = '<div class="gt" style="width:' + W + 'px"><div class="gt-head">' + tier(tk.top, 0) + tier(tk.bottom, 24) + '</div>';
   const H = rows.length * RH;
   h += '<div class="gt-body" style="height:' + (H + 60) + 'px">';
   for (let p = min; p < max;) {
