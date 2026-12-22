@@ -97,6 +97,9 @@ select.in{padding:2px 0}
 .gt-today{position:absolute;top:0;bottom:0;width:2px;background:var(--danger);opacity:.75;z-index:3}
 .bar{position:absolute;height:18px;border-radius:3px;overflow:hidden;z-index:2;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(0,0,0,.18)}
 .bar i{position:absolute;top:0;bottom:0}
+.bar.segbar{background:transparent;box-shadow:none;overflow:visible}
+.bar.segbar i{border-radius:3px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.18)}
+.bar.segbar i.seglink{top:8px;bottom:auto;height:2px;border-radius:0;box-shadow:none;background:var(--muted);opacity:.55}
 .bar.sum{overflow:visible}
 .bar.sum .sum-label{position:sticky;left:6px;display:block;width:max-content;max-width:100%;box-sizing:border-box;padding-right:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;font-weight:600;line-height:18px;pointer-events:none}
 .bar.ms{width:14px;height:14px;border-radius:2px;transform:rotate(45deg);overflow:visible}
@@ -269,7 +272,7 @@ function defaultCategories() {
     { id: 'oth', name: 'Lainnya', color: '#94a3b8' }
   ];
 }
-const PKG_TYPES = ['Civil Works', 'Goods', 'Consulting Services', 'Non-Consulting Services', 'Incremental operational Cost'], COMPONENTS = ['A', 'B', 'C', 'D'];
+const PKG_TYPES = ['Civil Works', 'Goods', 'Consulting Services', 'Non Consulting Services', 'Incremental Operational Costs'], COMPONENTS = ['A', 'B', 'C', 'D'];
 function emptyState(name) {
   return { v: 1, meta: { name: name || 'Skenario baru' }, settings: { currency: 'IDR', rate: 16000, holidays: [], workWeek: [1, 2, 3, 4, 5] }, categories: defaultCategories(), tree: [] };
 }
@@ -277,7 +280,7 @@ function mkNode(o) {
   return Object.assign({
     id: uid(), name: 'Aktivitas baru', pic: '', cat: null, phases: null, calType: 'work', dur: 5,
     start: fromDN(todayDN()), lock: false, deps: [],
-    budget: { amount: 0, cur: 'IDR', mode: 'pro', custom: {} }, pkg: '', comp: '', notes: '', collapsed: false, children: []
+    budget: { amount: 0, cur: 'IDR', mode: 'pro', custom: {} }, segs: [], pkg: '', comp: '', notes: '', collapsed: false, children: []
   }, o || {});
 }
 function sampleState() {
@@ -393,6 +396,7 @@ function normalizeState(raw) {
       start: isNaN(toDN(n.start)) ? fromDN(todayDN()) : String(n.start).slice(0, 10), lock: !!n.lock,
       deps: Array.isArray(n.deps) ? n.deps.map(d => ({ id: String(d.id), type: ['FS', 'SS', 'FF', 'SF'].includes(d.type) ? d.type : 'FS', lag: Math.round(+d.lag || 0) })) : [],
       budget: { amount: Math.max(0, +b.amount || 0), cur: b.cur === 'USD' ? 'USD' : 'IDR', mode: ['pro', 'year', 'month', 'cat'].includes(b.mode) ? b.mode : 'pro', custom: b.custom && typeof b.custom === 'object' ? b.custom : {} },
+      segs: Array.isArray(n.segs) ? n.segs.filter(g => g && !isNaN(toDN(g.start)) && !isNaN(toDN(g.end)) && toDN(g.end) >= toDN(g.start)).map(g => ({ start: String(g.start).slice(0, 10), end: String(g.end).slice(0, 10) })) : [],
       pkg: PKG_TYPES.includes(n.pkg) ? n.pkg : '', comp: COMPONENTS.includes(n.comp) ? n.comp : '',
       notes: String(n.notes || ''), collapsed: !!n.collapsed,
       children: Array.isArray(n.children) ? n.children.map(fix) : []
@@ -416,6 +420,31 @@ const curSym = cur => cur === 'USD' ? 'US$' : 'Rp';
 const fmtMoney = (v, cur, unit) => curSym(cur) + ' ' + fmtNum(v, cur, unit) + ((UNITS[unit || 'full'] || UNITS.full).s);
 
 /* ---- penjadwalan ---- */
+/* jadwal berulang: beberapa rentang tanggal dalam satu aktivitas */
+function segDays(segs, ct) {
+  const set = new Set(), rs = [];
+  (segs || []).forEach(g => {
+    const a = toDN(g && g.start), b = toDN(g && g.end);
+    if (isNaN(a) || isNaN(b) || b < a) return;
+    const dd = daysOf(a, b, ct); dd.forEach(x => set.add(x)); rs.push({ a: dd[0], b: dd[dd.length - 1] });
+  });
+  rs.sort((x, y) => x.a - y.a);
+  const ranges = [];
+  rs.forEach(r => { const l = ranges[ranges.length - 1]; if (l && r.a <= l.b + 1) l.b = Math.max(l.b, r.b); else ranges.push({ a: r.a, b: r.b }); });
+  return { days: [...set].sort((x, y) => x - y), ranges };
+}
+/* potongan bar per rentang (dipecah juga menurut fase kategori) */
+function segPieces(n, s) {
+  const { days, ranges } = phaseBreaks(n, s), catAt = [];
+  ranges.forEach(r => { for (let i = r.i0; i < r.i1; i++) catAt[i] = r.cat; });
+  const out = [];
+  s.segR.forEach(g => {
+    const ps = [];
+    days.forEach((dn, i) => { if (dn < g.a || dn > g.b) return; const c = catAt[i] || null, l = ps[ps.length - 1]; if (!l || l.cat !== c) ps.push({ from: dn, cat: c }); });
+    ps.forEach((q, i) => { q.from = i === 0 ? g.a : q.from; q.to = i === ps.length - 1 ? g.b + 1 : ps[i + 1].from; out.push(q); });
+  });
+  return out;
+}
 function computeSchedule(st) {
   setCalendar(st.settings);
   const S = {}, byId = {}, meta = {}, vis = new Set();
@@ -441,6 +470,12 @@ function computeSchedule(st) {
       const own = budgetOf(n, st);
       r = { start: mn, end: mx, dur: countDays(mn, mx, ct), parent: true, driven: false, own, total: own + sum };
     } else {
+      const sg = (n.segs && n.segs.length) ? segDays(n.segs, ct) : null;
+      if (sg && sg.days.length) {
+        const own = budgetOf(n, st);
+        r = { start: sg.days[0], end: sg.days[sg.days.length - 1], dur: sg.days.length, parent: false, driven: false, own, total: own, days: sg.days, segR: sg.ranges };
+        r.ct = ct; S[n.id] = Object.assign(r, meta[n.id]); return S[n.id];
+      }
       const d = Math.max(0, Math.round(+n.dur || 0));
       let base = toDN(n.start); if (isNaN(base)) base = todayDN();
       let start = null, driven = false;
@@ -486,7 +521,7 @@ function flatRows(st) {
 /* ---- fase kategori & alokasi anggaran ---- */
 /* mengembalikan hari-hari terhitung dan rentang fase (i0..i1 = indeks hari, from..to = tanggal [to eksklusif]) */
 function phaseBreaks(n, s) {
-  const days = daysOf(s.start, s.end, s.ct);
+  const days = s.days || daysOf(s.start, s.end, s.ct);
   const ph = (!s.parent && n.phases && n.phases.length >= 2) ? n.phases : null;
   if (!ph) return { days, ranges: [{ cat: n.cat || null, k: 0, i0: 0, i1: days.length, from: s.start, to: s.end + 1 }] };
   const tot = ph.reduce((a, p) => a + Math.max(0, +p.days || 0), 0) || 1;
@@ -506,9 +541,9 @@ function phaseBreaks(n, s) {
 }
 const pkey = (dn, period) => { const d = dnDate(dn), y = d.getUTCFullYear(); return period === 'year' ? String(y) : y + '-' + String(d.getUTCMonth() + 1).padStart(2, '0'); };
 /* kelompok hari per tahun/bulan untuk editor distribusi custom */
-function groupDays(start, end, ct, mode) {
+function groupDays(start, end, ct, mode, list) {
   const g = new Map();
-  daysOf(start, end, ct).forEach(dn => { const k = pkey(dn, mode); g.set(k, (g.get(k) || 0) + 1); });
+  (list || daysOf(start, end, ct)).forEach(dn => { const k = pkey(dn, mode); g.set(k, (g.get(k) || 0) + 1); });
   return g;
 }
 function allocate(n, s, st) {
@@ -615,7 +650,7 @@ function routeDep(x1, y1, fromEnd, x2, y2, toEnd, rh) {
 const DEP_SIDES = { FS: [true, false], SS: [false, false], FF: [true, true], SF: [false, true] };
 
 if (typeof module !== 'undefined') {
-  module.exports = { toDN, fromDN, dowOf, setCalendar, nextWork, addWork, addUnits, calcEnd, countDays, daysOf, emptyState, sampleState, mkNode, walk, locate, subtreeIds, cloneNode, remapDeps, sanitize, normalizeState, computeSchedule, flatRows, phaseBreaks, allocate, buildAlloc, pivot, groupDays, alignRange, buildTicks, routeDep, reaches, idMap, conv, fmtNum, fmtMoney, uid };
+  module.exports = { toDN, fromDN, dowOf, setCalendar, nextWork, addWork, addUnits, calcEnd, countDays, daysOf, emptyState, sampleState, mkNode, walk, locate, subtreeIds, cloneNode, remapDeps, sanitize, normalizeState, computeSchedule, segDays, segPieces, flatRows, phaseBreaks, allocate, buildAlloc, pivot, groupDays, alignRange, buildTicks, routeDep, reaches, idMap, conv, fmtNum, fmtMoney, uid };
 }
 
 /* =====================================================================
@@ -837,6 +872,7 @@ function renderGrid() {
     const bval = par ? s.total : s.own;
     const lockMark = (!par && n.deps.length && n.lock) ? '<span class="lk" title="Tanggal mulai dikunci (mengabaikan dependensi)">🔒</span>' : '';
     const unitLbl = s.ct === 'cal' ? 'Kal' : 'HK';
+    const rec = !par && !!s.segR, disS = rec ? 'disabled' : dis, recMark = rec ? '<span class="lk" title="Jadwal berulang (' + s.segR.length + ' rentang). Ubah lewat Edit aktivitas.">↻</span>' : '';
     h += '<div class="g-row' + (n.id === ui.sel ? ' sel' : '') + '" data-id="' + n.id + '">' +
       cell('h', '<span ' + (ce ? 'draggable="true"' : '') + ' class="dh" style="cursor:grab;padding:6px 3px" title="Seret untuk memindahkan">⠿</span>') +
       cell('m', '<button class="ib" data-act="menu" title="Menu aktivitas">⋯</button>') +
@@ -845,10 +881,10 @@ function renderGrid() {
         (r.kids ? '<span class="chev" data-act="toggle" title="Buka/tutup">' + (n.collapsed ? '▸' : '▾') + '</span>' : '<span class="chev"></span>') +
         '<input class="in' + (par ? ' b' : '') + '" data-f="name" value="' + esc(n.name) + '" ' + dis + '></div>') +
       cell('dur', par ? '<span class="muted" style="padding-left:6px" title="Rentang dari sub-aktivitas">' + s.dur + ' ' + unitLbl + '</span>' :
-        '<input class="in" type="number" min="0" step="1" data-f="dur" value="' + n.dur + '" style="width:54px" ' + dis + '>' +
-        '<select class="in" data-f="cal" style="width:52px" ' + dis + '><option value="work"' + (n.calType === 'work' ? ' selected' : '') + '>HK</option><option value="cal"' + (n.calType === 'cal' ? ' selected' : '') + '>Kal</option></select>') +
-      cell('start', '<input class="in" type="date" data-f="start" value="' + fromDN(s.start) + '" ' + (par ? 'disabled' : dis) + '>' + lockMark) +
-      cell('end', '<input class="in" type="date" data-f="end" value="' + fromDN(s.end) + '" ' + (par ? 'disabled' : dis) + '>') +
+        '<input class="in" type="number" min="0" step="1" data-f="dur" value="' + (rec ? s.dur : n.dur) + '" style="width:54px" ' + disS + '>' +
+        '<select class="in" data-f="cal" style="width:52px" ' + disS + '><option value="work"' + (n.calType === 'work' ? ' selected' : '') + '>HK</option><option value="cal"' + (n.calType === 'cal' ? ' selected' : '') + '>Kal</option></select>') +
+      cell('start', '<input class="in" type="date" data-f="start" value="' + fromDN(s.start) + '" ' + (par ? 'disabled' : disS) + '>' + (rec ? recMark : lockMark)) +
+      cell('end', '<input class="in" type="date" data-f="end" value="' + fromDN(s.end) + '" ' + (par ? 'disabled' : disS) + '>') +
       cell('pic', '<input class="in" data-f="pic" value="' + esc(n.pic) + '" ' + dis + '>') +
       cell('cat', catHtml) +
       cell('bud', '<button class="linkbtn" data-act="edit" data-sec="budget" style="' + (par ? 'font-weight:700' : '') + '" title="' + (par ? 'Total termasuk sub-aktivitas' : esc(fmtNum(n.budget.amount, n.budget.cur) + ' ' + n.budget.cur)) + '">' + (bval ? fmtNum(bval, cur) : '-') + '</button>') +
@@ -921,7 +957,12 @@ function renderGantt() {
       labelX = cx + 13; pos[n.id].x = cx - 7; pos[n.id].x2 = cx + 7;
     } else {
       const pb = phaseBreaks(n, s);
-      if (pb.ranges.length > 1) {
+      if (s.segR) {
+        const pcs = segPieces(n, s);
+        h += '<div class="bar segbar"' + common + ' style="left:' + x + 'px;top:' + (y + 8) + 'px;width:' + w + 'px">' +
+          s.segR.slice(1).map((g, i) => '<i class="seglink" style="left:' + (X(s.segR[i].b + 1) - x) + 'px;width:' + Math.max(0, (g.a - s.segR[i].b - 1) * ppd) + 'px"></i>').join('') +
+          pcs.map(q => '<i style="left:' + (X(q.from) - x) + 'px;width:' + Math.max(1, (q.to - q.from) * ppd) + 'px;background:' + catColor(q.cat) + '"></i>').join('') + '</div>';
+      } else if (pb.ranges.length > 1) {
         h += '<div class="bar"' + common + ' style="left:' + x + 'px;top:' + (y + 8) + 'px;width:' + w + 'px">' +
           pb.ranges.map(r2 => '<i style="left:' + (X(r2.from) - x) + 'px;width:' + Math.max(1, (r2.to - r2.from) * ppd) + 'px;background:' + catColor(r2.cat) + '"></i>').join('') + '</div>';
       } else {
@@ -1237,12 +1278,17 @@ function openEditor(id, o) {
   const d = JSON.parse(JSON.stringify(orig)); delete d.children;
   if (!d.budget.custom) d.budget.custom = {};
   const dis = ro ? 'disabled' : '';
-  const driven = () => !isParent && d.deps.length > 0 && !d.lock;
+  if (!Array.isArray(d.segs)) d.segs = [];
+  let segsOn = !isParent && d.segs.length > 0;
+  const segInfo = () => segDays(d.segs, d.calType);
+  const syncSegDur = () => { if (segsOn) { const sg = segInfo(); if (sg.days.length) d.dur = sg.days.length; } };
+  const driven = () => !isParent && !segsOn && d.deps.length > 0 && !d.lock;
   const effStart = () => {
+    if (segsOn) { const sg = segInfo(); return sg.days.length ? sg.days[0] : s0.start; }
     if (isParent || driven()) return s0.start;
     const dn = toDN(d.start); return isNaN(dn) ? s0.start : (d.calType === 'work' ? nextWork(dn) : dn);
   };
-  const effEnd = () => isParent ? s0.end : calcEnd(effStart(), d.dur, d.calType);
+  const effEnd = () => { if (segsOn) { const sg = segInfo(); return sg.days.length ? sg.days[sg.days.length - 1] : s0.end; } return isParent ? s0.end : calcEnd(effStart(), d.dur, d.calType); };
   const m = openModal((ro ? 'Detail aktivitas ' : 'Edit aktivitas ') + esc(s0.wbs), '', {
     sticky: true,
     buttons: ro ? [{ label: 'Tutup' }] : [{ label: 'Batal' }, { label: 'Simpan', cls: 'primary', onClick: save }]
@@ -1252,7 +1298,7 @@ function openEditor(id, o) {
   function phaseSum() { return d.phases ? d.phases.reduce((a, p) => a + Math.max(0, +p.days || 0), 0) : 0; }
   function customItems() {
     const mode = d.budget.mode, items = [];
-    if (mode === 'year' || mode === 'month') groupDays(effStart(), effEnd(), d.calType, mode).forEach((cnt, k) => items.push({ k, label: mode === 'year' ? k : periodLabel(k), cnt }));
+    if (mode === 'year' || mode === 'month') groupDays(effStart(), effEnd(), d.calType, mode, segsOn ? segInfo().days : null).forEach((cnt, k) => items.push({ k, label: mode === 'year' ? k : periodLabel(k), cnt }));
     else if (mode === 'cat' && d.phases) d.phases.forEach((p, i) => items.push({ k: String(i), label: catName(p.cat) + ' (' + p.days + ' hari)', cnt: Math.max(0, +p.days || 0) }));
     return items;
   }
@@ -1293,6 +1339,11 @@ function openEditor(id, o) {
     el.className = 'note' + (ok ? '' : ' bad');
     el.textContent = 'Total fase ' + sum + ' hari dari durasi ' + d.dur + ' hari' + (ok ? '' : ' (akan diskalakan proporsional ke durasi)');
   }
+  function updSegNote() {
+    const el = q('#segNote'); if (!el) return;
+    syncSegDur(); const sg = segInfo();
+    el.textContent = sg.days.length ? 'Total ' + sg.days.length + (d.calType === 'cal' ? ' hari kalender' : ' hari kerja') + ' dalam ' + sg.ranges.length + ' rentang. Mulai ' + fmtD(sg.days[0]) + ', selesai ' + fmtD(sg.days[sg.days.length - 1]) + '.' : 'Isi minimal satu rentang tanggal yang valid.';
+  }
   function syncDates() {
     const st = q('[data-k=start]'), en = q('[data-k=end]'), du = q('[data-k=dur]');
     if (st && !st.disabled) { /* tidak diubah saat user mengetik */ }
@@ -1322,12 +1373,22 @@ function openEditor(id, o) {
       h += '<div class="note">Aktivitas induk: tanggal dan durasi mengikuti sub-aktivitasnya.<br><b>' + fmtD(s0.start) + '</b> s/d <b>' + fmtD(s0.end) + '</b> (' + s0.dur + (s0.ct === 'cal' ? ' hari kalender' : ' hari kerja') + ')</div>' +
         '<div class="fgrid"><label class="f">Tipe hari (untuk hitungan durasi induk)<select data-k="calType" ' + dis + '><option value="work"' + (d.calType === 'work' ? ' selected' : '') + '>Hari kerja</option><option value="cal"' + (d.calType === 'cal' ? ' selected' : '') + '>Hari kalender</option></select></label></div>';
     } else {
-      h += '<div class="fgrid"><label class="f">Tipe hari<select data-k="calType" ' + dis + '><option value="work"' + (d.calType === 'work' ? ' selected' : '') + '>Hari kerja</option><option value="cal"' + (d.calType === 'cal' ? ' selected' : '') + '>Hari kalender</option></select></label>' +
-        '<label class="f">Durasi (hari)<input type="number" min="0" step="1" data-k="dur" value="' + d.dur + '" ' + dis + '></label>' +
-        '<label class="f">Mulai' + (drv ? ' (mengikuti dependensi)' : '') + '<input type="date" data-k="start" value="' + fromDN(st) + '" ' + (drv || ro ? 'disabled' : '') + '></label>' +
-        '<label class="f">Selesai<input type="date" data-k="end" value="' + fromDN(en) + '" ' + dis + '></label></div>' +
-        '<div class="note">Durasi 0 = milestone. Hari kerja mengikuti pengaturan Kalender (akhir pekan dan hari libur dilewati).</div>';
-      if (d.deps.length) h += '<label class="rowline"><input type="checkbox" data-k="lock" ' + (d.lock ? 'checked' : '') + ' ' + dis + '> Kunci tanggal mulai (abaikan dependensi)</label>';
+      h += '<label class="rowline"><input type="checkbox" data-k="segson" ' + (segsOn ? 'checked' : '') + ' ' + dis + '> Jadwal berulang (beberapa rentang tanggal terpisah, mis. Mar dan Agu)</label>';
+      if (segsOn) {
+        h += '<div class="fgrid"><label class="f">Tipe hari<select data-k="calType" ' + dis + '><option value="work"' + (d.calType === 'work' ? ' selected' : '') + '>Hari kerja</option><option value="cal"' + (d.calType === 'cal' ? ' selected' : '') + '>Hari kalender</option></select></label></div>';
+        d.segs.forEach((g, i) => {
+          h += '<div class="rowline"><span class="muted" style="width:62px">Rentang ' + (i + 1) + '</span><input class="fi" type="date" data-seg-s="' + i + '" value="' + esc(g.start) + '" ' + dis + '><span class="muted">s/d</span><input class="fi" type="date" data-seg-e="' + i + '" value="' + esc(g.end) + '" ' + dis + '><button class="btn sm danger" data-rm-seg="' + i + '" ' + dis + '>✕</button></div>';
+        });
+        h += '<div class="rowline"><button class="btn sm" data-add-seg ' + dis + '>+ Rentang</button><span id="segNote" class="note"></span></div>' +
+          '<div class="note">Tanggal aktivitas mengikuti rentang di atas. Dependensi tetap bisa ditambahkan sebagai penanda (panah), tetapi tidak menggeser tanggal. Anggaran hanya dibagi ke hari-hari di dalam rentang.</div>';
+      } else {
+        h += '<div class="fgrid"><label class="f">Tipe hari<select data-k="calType" ' + dis + '><option value="work"' + (d.calType === 'work' ? ' selected' : '') + '>Hari kerja</option><option value="cal"' + (d.calType === 'cal' ? ' selected' : '') + '>Hari kalender</option></select></label>' +
+          '<label class="f">Durasi (hari)<input type="number" min="0" step="1" data-k="dur" value="' + d.dur + '" ' + dis + '></label>' +
+          '<label class="f">Mulai' + (drv ? ' (mengikuti dependensi)' : '') + '<input type="date" data-k="start" value="' + fromDN(st) + '" ' + (drv || ro ? 'disabled' : '') + '></label>' +
+          '<label class="f">Selesai<input type="date" data-k="end" value="' + fromDN(en) + '" ' + dis + '></label></div>' +
+          '<div class="note">Durasi 0 = milestone. Hari kerja mengikuti pengaturan Kalender (akhir pekan dan hari libur dilewati).</div>';
+        if (d.deps.length) h += '<label class="rowline"><input type="checkbox" data-k="lock" ' + (d.lock ? 'checked' : '') + ' ' + dis + '> Kunci tanggal mulai (abaikan dependensi)</label>';
+      }
     }
     h += '<div class="sec">Kategori kegiatan (warna Gantt)</div>';
     if (d.phases && !isParent) {
@@ -1366,7 +1427,7 @@ function openEditor(id, o) {
     }
     h += '<div class="sec">Catatan</div><label class="f"><textarea rows="3" data-k="notes" ' + dis + '>' + esc(d.notes) + '</textarea></label>';
     m.body.innerHTML = h;
-    renderCustom(); updEq(); updPhNote();
+    renderCustom(); updEq(); updPhNote(); updSegNote();
     m.body.scrollTop = sc;
   }
 
@@ -1374,6 +1435,11 @@ function openEditor(id, o) {
   m.body.addEventListener('input', e => {
     const t = e.target, k = t.dataset.k;
     if (k === 'name' || k === 'pic' || k === 'notes') { d[k] = t.value; return; }
+    if (t.dataset.segS != null || t.dataset.segE != null) {
+      const i = +(t.dataset.segS != null ? t.dataset.segS : t.dataset.segE);
+      if (!isNaN(toDN(t.value))) { d.segs[i][t.dataset.segS != null ? 'start' : 'end'] = t.value; updSegNote(); updPhNote(); }
+      return;
+    }
     if (k === 'dur') { d.dur = Math.max(0, Math.round(+t.value || 0)); syncDates(); updPhNote(); return; }
     if (k === 'start') { if (!isNaN(toDN(t.value))) { d.start = t.value; syncDates(); } return; }
     if (k === 'end') {
@@ -1391,7 +1457,12 @@ function openEditor(id, o) {
   m.body.addEventListener('focusin', e => { if (e.target.id === 'depQ') depSearch(); });
   m.body.addEventListener('change', e => {
     const t = e.target, k = t.dataset.k;
-    if (k === 'calType') { d.calType = t.value; draw(); return; }
+    if (k === 'segson') {
+      if (t.checked) { d.segs = [{ start: fromDN(s0.start), end: fromDN(s0.end) }]; segsOn = true; }
+      else { const sg = segInfo(); if (sg.days.length) { d.start = fromDN(sg.days[0]); d.dur = sg.days.length; } d.segs = []; segsOn = false; }
+      syncSegDur(); draw(); return;
+    }
+    if (k === 'calType') { d.calType = t.value; syncSegDur(); draw(); return; }
     if (k === 'lock') { d.lock = t.checked; if (d.lock) d.start = fromDN(s0.start); draw(); return; }
     if (k === 'cat') { d.cat = t.value || null; return; }
     if (k === 'pkg' || k === 'comp') { d[k] = t.value; return; }
@@ -1401,7 +1472,7 @@ function openEditor(id, o) {
       if (t.value !== 'pro') { const keys = customItems().map(i => i.k); if (!keys.some(x => d.budget.custom[x] != null)) fillDefault(); }
       renderCustom(); return;
     }
-    if (k === 'dur' || k === 'start' || k === 'end') { renderCustom(); updPhNote(); return; }
+    if (k === 'dur' || k === 'start' || k === 'end' || t.dataset.segS != null || t.dataset.segE != null) { renderCustom(); updPhNote(); updSegNote(); return; }
     if (t.dataset.phCat != null) { d.phases[+t.dataset.phCat].cat = t.value || null; draw(); return; }
     if (t.dataset.dpType != null) { d.deps[+t.dataset.dpType].type = t.value; return; }
   });
@@ -1420,6 +1491,13 @@ function openEditor(id, o) {
       d.phases.splice(+ds.rmPh, 1);
       if (d.phases.length < 2) { d.cat = d.phases[0] ? d.phases[0].cat : d.cat; d.phases = null; if (d.budget.mode === 'cat') d.budget.mode = 'pro'; }
       draw();
+    } else if (ds.addSeg != null) {
+      const last = d.segs.length ? Math.max(...d.segs.map(g => toDN(g.end))) : s0.end;
+      d.segs.push({ start: fromDN(last + 1), end: fromDN(last + 1) }); syncSegDur(); draw();
+    } else if (ds.rmSeg != null) {
+      d.segs.splice(+ds.rmSeg, 1);
+      if (!d.segs.length) { segsOn = false; d.start = fromDN(s0.start); }
+      syncSegDur(); draw();
     } else if (ds.rmDp != null) { d.deps.splice(+ds.rmDp, 1); draw(); }
     else if (ds.addDep) { d.deps.push({ id: ds.addDep, type: 'FS', lag: 0 }); draw(); const qd = q('#depQ'); if (qd) qd.focus(); }
     else if (ds.fill) { ds.fill === 'def' ? fillDefault() : fillEqual(); renderCustom(); }
@@ -1430,12 +1508,17 @@ function openEditor(id, o) {
     if (d.phases) d.phases = d.phases.map(p => ({ cat: p.cat || null, days: Math.max(0, +p.days || 0) }));
     if (d.phases && phaseSum() <= 0) { toast('Durasi fase harus lebih dari 0', 'warn'); return false; }
     if (d.budget.mode === 'cat' && !d.phases) d.budget.mode = 'pro';
+    if (segsOn) {
+      const okSegs = d.segs.filter(g => !isNaN(toDN(g.start)) && !isNaN(toDN(g.end)) && toDN(g.end) >= toDN(g.start));
+      if (okSegs.length !== d.segs.length || !okSegs.length) { toast('Setiap rentang jadwal harus punya tanggal mulai dan selesai yang valid (selesai tidak sebelum mulai)', 'warn'); return false; }
+      syncSegDur(); d.start = fromDN(segInfo().days[0]);
+    }
     if (!isParent && isNaN(toDN(d.start))) { toast('Tanggal mulai tidak valid', 'warn'); return false; }
     return mutate(() => {
       const n = locate(state.tree, id).node;
       n.name = d.name; n.pic = d.pic; n.notes = d.notes; n.calType = d.calType; n.pkg = d.pkg || ''; n.comp = d.comp || '';
       n.budget = { amount: Math.max(0, +d.budget.amount || 0), cur: d.budget.cur, mode: d.budget.mode, custom: d.budget.custom };
-      if (!isParent) { n.dur = d.dur; n.start = d.start; n.lock = d.lock; n.deps = d.deps; n.phases = d.phases; n.cat = d.phases ? d.phases[0].cat : d.cat; }
+      if (!isParent) { n.segs = segsOn ? d.segs.map(g => ({ start: g.start, end: g.end })) : []; n.dur = d.dur; n.start = d.start; n.lock = d.lock; n.deps = d.deps; n.phases = d.phases; n.cat = d.phases ? d.phases[0].cat : d.cat; }
       else n.cat = d.cat;
     }) !== false;
   }
@@ -1717,7 +1800,7 @@ function exportPDF() {
         const c = X(s.start) + ppd / 2; doc.setFillColor(...hex2rgb(catColor(n.cat)));
         doc.triangle(c - 1.8, y + 3, c, y + 1.2, c + 1.8, y + 3, 'F'); doc.triangle(c - 1.8, y + 3, c, y + 4.8, c + 1.8, y + 3, 'F');
       } else {
-        phaseBreaks(n, s).ranges.forEach(r => { doc.setFillColor(...hex2rgb(catColor(r.cat))); doc.rect(X(r.from), y + 1.3, Math.max(0.3, (r.to - r.from) * ppd), RHm - 2.6, 'F'); });
+        (s.segR ? segPieces(n, s) : phaseBreaks(n, s).ranges).forEach(r => { doc.setFillColor(...hex2rgb(catColor(r.cat))); doc.rect(X(r.from), y + 1.3, Math.max(0.3, (r.to - r.from) * ppd), RHm - 2.6, 'F'); });
       }
     });
     // garis hari ini
@@ -1785,12 +1868,12 @@ function exportPDF() {
    >>> ISI firebaseConfig DI BAWAH INI (Firebase Console > Project settings > Your apps > Web app) <<<
    ===================================================================== */
 const FIREBASE_CONFIG = {
-  apiKey: "AIzaSyAEKlh_-sZU_Egixop1fwm8DTtlLYY3gq8",
-  authDomain: "project-scheduler-54af2.firebaseapp.com",
-  projectId: "project-scheduler-54af2",
-  storageBucket: "project-scheduler-54af2.firebasestorage.app",
-  messagingSenderId: "1084745209960",
-  appId: "1:1084745209960:web:0ac1e98899562b183683dd"
+  apiKey: 'ISI_API_KEY',
+  authDomain: 'ISI_PROJECT_ID.firebaseapp.com',
+  projectId: 'ISI_PROJECT_ID',
+  storageBucket: 'ISI_PROJECT_ID.appspot.com',
+  messagingSenderId: 'ISI',
+  appId: 'ISI'
 };
 const FB_VER = '10.14.1';
 const cloudConfigured = () => !!FIREBASE_CONFIG.apiKey && !/^ISI/i.test(FIREBASE_CONFIG.apiKey) && !!FIREBASE_CONFIG.projectId && !/^ISI/i.test(FIREBASE_CONFIG.projectId);
